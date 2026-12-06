@@ -82,5 +82,5 @@ git -C dist commit -m "Publish Oralis static site"
 git -C dist push https://github.com/OWNER/oralis.git gh-pages
 ```
 
-В Settings → Pages выберите Deploy from a branch → gh-pages → / (root). После публикации откройте страницу нового репозитория по HTTPS и проверьте главную, мобильные ключи и индикатор готовности офлайн. Для обновления выполните сборку, повторите `add`, `commit` и `push` в той же папке `dist/`. Подробности тестов и школьных проверок — в [отчёте о выпуске 1.0.1](docs/IMPLEMENTATION_REPORT.md).
+В Settings → Pages выберите Deploy from a branch → gh-pages → / (root). После публикации откройте страницу нового репозитория по HTTPS и проверьте главную, мобильные ключи и индикатор готовности офлайн. Для обновления выполните сборку, повторите `add`, `commit` и `push` в той же папке `dist/`. Подробности тестов и школьных проверок — в [отчёте о выпуске 1.0.2](docs/IMPLEMENTATION_REPORT.md).
 
