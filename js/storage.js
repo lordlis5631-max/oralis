@@ -3,10 +3,15 @@ import {combineBanks,sealBank} from './bank.js';
 import {numberStudents} from './student-names.js';
 import {checkSession} from './session-validation.js';
 
-export const schema = 1;
+export const schema = 2;
 export const dbName = 'oralis-workspace';
 export const storeNames = ['classes','sessions','banks'];
 const defaults = ['7А','7Г','8А','8Б','8Г'];
+const defaultClass=(name,index)=>({id:'class-'+index,name,students:[],archived:false,revision:0,updatedAt:Date.now()});
+const generations=new WeakMap();
+const preferenceKeys=['welcome','class','key-bank','keys-mode','history-density'];
+let resetChannel;
+const localResetChannel=()=>globalThis.BroadcastChannel?(resetChannel??=new BroadcastChannel('oralis-local-data')):null;
 const request = (r) => new Promise((resolve,reject) => {
   r.onsuccess=()=>resolve(r.result);
   r.onerror=()=>reject(r.error);
@@ -19,27 +24,37 @@ export function openStorage() {
       const db=req.result;
       if (event.oldVersion===0) {
         const classes=db.createObjectStore('classes',{keyPath:'id'});
-        defaults.forEach((name,index)=>classes.add({id:'class-'+index,name,students:[],archived:false,revision:0,updatedAt:Date.now()}));
+        defaults.forEach((name,index)=>classes.add(defaultClass(name,index)));
         db.createObjectStore('sessions',{keyPath:'id'});
         db.createObjectStore('banks',{keyPath:'key'});
       }
+      if (event.oldVersion<2) db.createObjectStore('meta').add(0,'generation');
     };
     req.onblocked=()=>reject(new Error('Закройте другие вкладки Oralis и перезагрузите страницу.'));
     req.onerror=()=>reject(req.error);
-    req.onsuccess=()=>{
-      req.result.onversionchange=()=>req.result.close();
-      resolve(req.result);
+    req.onsuccess=async ()=>{
+      const db=req.result;
+      db.onversionchange=()=>db.close();
+      try {
+        generations.set(db,await request(db.transaction('meta').objectStore('meta').get('generation')));
+        resolve(db);
+      } catch (e) {db.close();reject(e);}
     };
   });
 }
 async function run(db,names,write,action) {
-  const tx=db.transaction(names,write?'readwrite':'readonly',write?{durability:'strict'}:undefined);
+  const tx=db.transaction([...names,'meta'],write?'readwrite':'readonly',write?{durability:'strict'}:undefined);
   const completed=new Promise((resolve,reject)=>{
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error ?? new Error('Транзакция отменена.'));
     tx.onerror=()=>reject(tx.error ?? new Error('Не удалось записать данные.'));
   });
-  const result=Promise.resolve().then(()=>action(Object.fromEntries(names.map((name)=>[name,tx.objectStore(name)])))).catch((error)=>{
+  const result=Promise.resolve().then(async ()=>{
+    const meta=tx.objectStore('meta');
+    const generation=await request(meta.get('generation'));
+    if (generation!==generations.get(db)) throw new Error('Локальные данные сброшены в другой вкладке. Перезагрузите страницу.');
+    return action(Object.fromEntries(names.map((name)=>[name,tx.objectStore(name)])),meta,generation);
+  }).catch((error)=>{
     try { tx.abort(); } catch {}
     throw error;
   });
@@ -81,6 +96,34 @@ export async function saveSession(db,next,expected,bank) {
     return next;
   });
 }
+export function deleteSession(db,id,expected) {
+  return run(db,['sessions'],true,async ({sessions})=>{
+    const saved=await request(sessions.get(id));
+    if (!saved||saved.revision!==expected) throw new Error('Проверочная изменилась. Откройте историю заново.');
+    await request(sessions.delete(id));
+  });
+}
+
+export function listenForLocalReset(onReset) {
+  localResetChannel()?.addEventListener('message',(event)=>{
+    if (event.data==='reset') onReset();
+  });
+}
+
+export async function clearLocalData(db) {
+  const next=await run(db,storeNames,true,async (stores,meta,generation)=>{
+    for (const name of storeNames) await request(stores[name].clear());
+    for (const [index,name] of defaults.entries()) await request(stores.classes.add(defaultClass(name,index)));
+    await request(meta.put(generation+1,'generation'));
+    return generation+1;
+  });
+  generations.set(db,next);
+  try {
+    for (const key of preferenceKeys) localStorage.removeItem('oralis-'+key);
+  } catch {}
+  localResetChannel()?.postMessage('reset');
+}
+
 async function storeBank(store,bank) {
   const existing=await request(store.getAll());
   combineBanks(existing,[bank]);

@@ -1,5 +1,5 @@
 import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels} from './ui.js';
-import {openStorage,readAll,localGet,localSet} from './storage.js';
+import {openStorage,readAll,localGet,localSet,listenForLocalReset} from './storage.js';
 import {combineBanks,loadBanks,sealBank} from './bank.js';
 import {canContinue,isLive} from './session.js';
 import {offlineBadge,appVersion} from './offline.js';
@@ -14,6 +14,7 @@ const root=document.querySelector('#app');
 const page=document.body.dataset.page;
 const badge=offlineBadge();
 const title=document.title;
+listenForLocalReset(()=>location.reload());
 
 function footer() {
   return h('footer',{class:'footer'},h('span',{},'Oralis '+appVersion),badge,h('a',{href:'./backup.html'},'Резервное копирование'));

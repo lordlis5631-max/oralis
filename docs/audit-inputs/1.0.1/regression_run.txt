@@ -1,0 +1,44 @@
+TAP version 13
+# Subtest: AUD-07: reject a backup missing grade events
+not ok 1 - AUD-07: reject a backup missing grade events
+  ---
+  duration_ms: 10.888197
+  type: 'test'
+  location: '/tmp/oralis101/Oralis-1.0.1-audit/oralis/tests/oralis_audit_101.test.mjs:22:38'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'rejects'
+  stack: |-
+    async TestContext.<anonymous> (file:///tmp/oralis101/Oralis-1.0.1-audit/oralis/tests/oralis_audit_101.test.mjs:25:2)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: AUD-07: reject a backup missing issue events
+not ok 2 - AUD-07: reject a backup missing issue events
+  ---
+  duration_ms: 6.631165
+  type: 'test'
+  location: '/tmp/oralis101/Oralis-1.0.1-audit/oralis/tests/oralis_audit_101.test.mjs:22:38'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'rejects'
+  stack: |-
+    async TestContext.<anonymous> (file:///tmp/oralis101/Oralis-1.0.1-audit/oralis/tests/oralis_audit_101.test.mjs:25:2)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 131.496584

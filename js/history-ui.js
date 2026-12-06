@@ -1,18 +1,45 @@
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate} from './ui.js';
 import {causes,canContinue,transition,uid,isLive} from './session.js';
-import {saveSession,getOne,localGet,localSet} from './storage.js';
+import {deleteSession,saveSession,getOne,localGet,localSet} from './storage.js';
 import {publicBankFile} from './bank.js';
 import {calculate,rowsFor,tables,csv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
-export function historyList(sessions) {
+export function historyList(sessions,deleteEntry) {
   const sorted=[...sessions].sort((a,b)=>b.updatedAt-a.updatedAt);
   return sorted.length?h('div',{class:'history-list'},sorted.map((s)=>h('article',{class:'history-item'},
     h('div',{},h('h3',{},s.classSnapshot.name+' · '+s.title),h('p',{class:'muted small'},formatDate(s.date)+' · v'+s.bankVersion)),
     h('span',{class:'pill '+(s.state==='completed'?'success':canContinue(s)?'warning':'')},labels[s.state]),
-    link('Ведомость','./history.html?id='+encodeURIComponent(s.id),'quiet')))):
+    row(link('Ведомость','./history.html?id='+encodeURIComponent(s.id),'quiet'),deleteEntry&&
+      actionMenu('Проверочная '+s.classSnapshot.name+' · '+s.title,btn('Удалить проверочную',()=>deleteEntry(s),'danger')))))):
     muted('Проверочных пока нет.');
 }
+function actionMenu(label,...actions) {
+  return h('details',{class:'result-actions'},h('summary',{'aria-label':'Действия · '+label},'Действия'),
+    h('div',{class:'result-actions-list'},actions));
+}
+
+function confirmSessionDeletion(db,session,after) {
+  const title=session.classSnapshot.name+' · '+session.title+' · '+formatDate(session.date);
+  const message=h('div',{'aria-live':'polite'});
+  const confirm=btn('Удалить проверочную окончательно',async ()=>{
+    confirm.disabled=true;
+    const remove=()=>deleteSession(db,session.id,session.revision);
+    try {
+      if (isLive(session)&&navigator.locks) await navigator.locks.request('oralis-assessment',{ifAvailable:true},async (lock)=>{
+        if (!lock) throw new Error('Закройте вкладку проведения и повторите удаление.');
+        await remove();
+      });
+      else await remove();
+      dialog.close();
+      after(session.id);
+    } catch (e) {message.replaceChildren(notice(e.message,'danger'));}
+    finally {confirm.disabled=false;}
+  },'danger');
+  const dialog=modal('Удалить проверочную?',h('div',{class:'stack'},h('strong',{},title),
+    muted('Будут удалены ведомость, оценки и попытки этой проверочной. Действие необратимо.'),message),()=>confirm);
+}
+
 const number=new Intl.NumberFormat('ru',{maximumFractionDigits:2});
 const percent=new Intl.NumberFormat('ru',{style:'percent',maximumFractionDigits:1});
 const empty='Нет данных';
@@ -21,7 +48,18 @@ const fmt=(value,format=number)=>value===null?empty:format.format(value);
 
 export function historyPage(db,data,id) {
   let s=data.sessions.find((item)=>item.id===id);
-  if (!s) return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),card(historyList(data.sessions))];
+  if (!s) {
+    let entries=data.sessions;
+    const listing=card();
+    const status=h('div',{'aria-live':'polite'});
+    const draw=()=>listing.replaceChildren(historyList(entries,(session)=>confirmSessionDeletion(db,session,(id)=>{
+      entries=entries.filter((item)=>item.id!==id);
+      draw();
+      status.replaceChildren(notice('Проверочная удалена из истории.','success'));
+    })));
+    draw();
+    return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),status,listing];
+  }
   const bank=data.banks.find((b)=>b.key===s.bankKey);
   if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
   let order='name';
@@ -39,23 +77,54 @@ export function historyPage(db,data,id) {
     table.replaceChildren(h('table',{},
       h('thead',{},h('tr',{},columns.map((name)=>h('th',{scope:'col'},name)))),
       h('tbody',{},rows.map((r)=>{
+        const actions=s.state==='completed'?actionMenu(r.name,
+          btn('Исправить отметку',()=>correct(r),'quiet',{disabled:!r.result}),
+          btn('Аннулировать ответ',()=>confirmResultChange(r,'annulResult'),'',{disabled:!r.result}),
+          btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger',{disabled:!r.attempts.length})):null;
         const details=r.attempts.length?h('details',{class:'result-attempts'},
           h('summary',{},'Попытки ('+r.attempts.length+')'),
           h('ul',{},r.attempts.map((a)=>h('li',{},getNumber(a)+' · '+(labels[a.status]??a.status)+
             (causes[a.reason]?' · '+causes[a.reason]:'')))),
-          s.events.filter((e)=>e.studentId===r.student.id&&['undo','grade'].includes(e.type)&&e.prior!=null)
-            .map((e)=>h('p',{class:'small'},e.type==='undo'?'Отмена отметки '+e.prior:
-              e.prior+' → '+e.value+' · '+e.reason)),r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
+          s.events.filter((e)=>e.studentId===r.student.id&&['undo','grade','result_annulled'].includes(e.type)&&e.prior!=null)
+            .map((e)=>h('p',{class:'small'},e.type==='result_annulled'?'Ответ аннулирован · прежняя отметка '+e.prior:
+              e.type==='undo'?'Отмена отметки '+e.prior:e.prior+' → '+e.value+' · '+e.reason)),
+          s.state!=='completed'&&r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
         const mark=h('td',{class:'grade'},r.result?.grade??'');
+        const rowProps={'data-result-row':r.student.id};
         return compact?
-          h('tr',{},h('td',{class:'compact-person'},h('div',{},r.name),
-            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details)),mark):
-          h('tr',{},h('td',{},r.name),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
-            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details));
+          h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},r.name),
+            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details,actions)),mark):
+          h('tr',rowProps,h('td',{},r.name),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
+            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details,actions));
       }))));
     if (!rows.length) table.append(muted('По запросу ничего не найдено.'));
   }
-  async function correct(rowData) {
+  async function updateResult(command,close,message,confirmation) {
+    if (writing) return;
+    writing=true;
+    try {
+      const next=transition(s,command,bank);
+      next.lastOperation=uid();
+      s=await saveSession(db,next,s.revision);
+      close();
+      render();
+      error.replaceChildren(notice(confirmation,'success'));
+    } catch(e){message.replaceChildren(notice(e.message,'danger'));}
+    finally {writing=false;}
+  }
+  function confirmResultChange(rowData,type) {
+    const purge=type==='purgeResult';
+    const title=purge?'Удалить индивидуальный результат?':'Аннулировать ответ?';
+    const pupil=s.classSnapshot.name+' · '+s.title+' · '+formatDate(s.date)+' · '+rowData.name;
+    const message=h('div',{'aria-live':'polite'});
+    modal(title,h('div',{class:'stack'},h('strong',{},pupil),muted(purge?
+      'В этой проверочной будут удалены отметки, все попытки ученика и связанные записи. Действие необратимо.':
+      'Отметка перестанет учитываться в ведомости и статистике. История попытки сохранится.'),message),(close)=>
+      btn(purge?'Удалить результат окончательно':'Подтвердить аннулирование',()=>
+        updateResult({type,studentId:rowData.student.id},close,message,purge?'Результат удалён.':'Ответ аннулирован.'),
+      purge?'danger':'primary'));
+  }
+  function correct(rowData) {
     if (isLive(s)) {
       error.replaceChildren(notice('Сохраните проверочную как незавершённую, прежде чем исправлять оценки в ведомости.'));
       return;
@@ -66,18 +135,8 @@ export function historyPage(db,data,id) {
     modal('Исправить отметку',h('div',{class:'stack'},h('strong',{},rowData.name),
       muted('Текущая отметка '+rowData.result.grade+'. Изменение сохранится в истории.'),
       field('Новая отметка',selected),field('Причина',reason),message),(close)=>
-        btn('Подтвердить изменение',async ()=>{
-          if (writing) return;
-          writing=true;
-          try {
-            const next=transition(s,{type:'correct',studentId:rowData.student.id,grade:+selected.value,reason:reason.value},bank);
-            next.lastOperation=uid();
-            s=await saveSession(db,next,s.revision);
-            close();
-            render();
-          } catch(e){message.replaceChildren(notice(e.message,'danger'));}
-          finally {writing=false;}
-        },'primary'));
+        btn('Подтвердить изменение',()=>updateResult({type:'correct',studentId:rowData.student.id,
+          grade:+selected.value,reason:reason.value},close,message,'Отметка изменена.'),'primary'));
   }
   async function exportAs(format) {
     try {
@@ -110,7 +169,8 @@ export function historyPage(db,data,id) {
     const exports=row(...['xlsx','csv','json'].map((format)=>btn(format.toUpperCase(),()=>exportAs(format),format==='xlsx'?'primary':'')),
       btn('Скачать банк для ключей',exportBank,'quiet'));
     root.replaceChildren(heading(s.classSnapshot.name+' · '+s.title,formatDate(s.date)+' · Банк v'+s.bankVersion,
-      canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html')),
+      canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html'),
+      actionMenu('Проверочная '+s.title,btn('Удалить проверочную',()=>confirmSessionDeletion(db,s,()=>location.assign('./history.html')),'danger'))),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
       !compact?h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),

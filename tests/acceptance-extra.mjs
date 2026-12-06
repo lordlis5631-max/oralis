@@ -73,7 +73,7 @@ async function backups(chrome,source,sourceContext,base,temp) {
   await clean.value('input[type=search]',name);
   await clean.eval(()=>{
     const row=[...document.querySelectorAll('tbody tr')].find((r)=>r.querySelector('.grade').textContent==='2');
-    row.querySelector('details').open=true;
+    row.querySelector('.result-actions').open=true;
   });
   await clean.click('Исправить отметку');
   await contains(clean,'Текущая отметка 2');

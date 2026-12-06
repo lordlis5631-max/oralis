@@ -53,5 +53,6 @@ export const labels = {
   draft:'Готова к началу',active:'Идёт проверочная',paused:'Пауза',unfinished:'Незавершённая',
   completed:'Завершена',cancelled:'Отменена',waiting:'Ожидает',answering:'Отвечает',deferred:'Отложен',
   graded:'Оценён',absent:'Отсутствовал',left_ungraded:'Ушёл до ответа',correction:'Исправление',
-  replaced:'Заменён',interrupted:'Прерван',graded_attempt:'Оценён'
+  replaced:'Заменён',interrupted:'Прерван',graded_attempt:'Оценён',annulled_attempt:'Аннулирована',
+  annulled:'Ответ аннулирован',ungraded:'Без результата'
 };

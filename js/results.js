@@ -12,7 +12,7 @@ export function calculate(s) {
   const checked=marks.length;
   const absent=statuses.filter((n)=>n==='absent').length;
   const present=statuses.length-absent;
-  const issued=s.attempts.length;
+  const issued=s.usedTicketIds.length;
   const replaced=s.events.filter((e)=>e.type==='replace');
   const times=marks.map((r)=>s.attempts.find((a)=>a.id===r.attemptId)).filter((a)=>a?.accurate && a.status==='graded_attempt');
   return {checked,absent,present,ungraded:present-checked,deferred:statuses.filter((n)=>n==='deferred').length,
@@ -80,7 +80,7 @@ export function download(data,name,type) {
   anchor.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-const backupVersion=2;
+const backupVersion=3;
 export async function backup(payload,format='oralis-backup') {
   const banks=combineBanks(await Promise.all(payload.banks.map((bank)=>sealBank(bank))));
   const byKey=new Map(banks.map((bank)=>[bank.key,bank]));
@@ -90,7 +90,7 @@ export async function backup(payload,format='oralis-backup') {
 
 export async function parseBackup(text,knownBanks=[]) {
   const data=JSON.parse(text);
-  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,backupVersion].includes(data.version)&&
+  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,2,backupVersion].includes(data.version)&&
     typeof data.exportedAt==='string'&&Number.isFinite(Date.parse(data.exportedAt)), 'неподдерживаемая версия резервной копии');
   assertBackup(indexed(data.classes)&&data.classes.every((r)=>validRoster(r)&&typeof r.archived==='boolean'&&
     natural(r.revision)&&time(r.updatedAt))&&indexed(data.banks,'key')&&indexed(data.sessions), 'повреждены разделы или повторяются ID');

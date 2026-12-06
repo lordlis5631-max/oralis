@@ -7,13 +7,13 @@ export const time=(x)=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
 const between=(x,min,max)=>time(x)&&x>=min&&x<=max;
 const grades=[2,3,4,5];
 const waiting=['waiting','deferred'];
-const statuses=[...waiting,'answering','graded','absent','left_ungraded'];
+const statuses=[...waiting,'answering','graded','absent','left_ungraded','annulled','ungraded'];
 const closed=['completed','cancelled'];
 const states=['draft','active','paused','unfinished',...closed];
-const finished=['replaced','deferred','interrupted','graded_attempt'];
-const pupilEvents=['issue','grade','replace','defer','order','arrive','leave','undo','replacement_withdrawn'];
-const attemptEvents=['issue','grade','replace','defer','undo','extra','recovery','replacement_withdrawn'];
-const sessionEvents=['start','complete','resume','pause','exhausted','unfinished',...closed];
+const finished=['replaced','deferred','interrupted','graded_attempt','annulled_attempt'];
+const pupilEvents=['issue','grade','replace','defer','order','arrive','leave','undo','replacement_withdrawn','result_annulled'];
+const attemptEvents=['issue','grade','replace','defer','undo','extra','recovery','replacement_withdrawn','result_annulled'];
+const sessionEvents=['start','complete','resume','pause','exhausted','unfinished','result_purged',...closed];
 const eventTypes=new Set([...pupilEvents,...attemptEvents,...sessionEvents]);
 const keySet=(items,key='id')=>new Set(items.map((item)=>item?.[key]));
 export const indexed=(items,key='id')=>Array.isArray(items)&&items.every((item)=>nonempty(item?.[key]))&&keySet(items,key).size===items.length;
@@ -56,13 +56,26 @@ export function normalizeLegacySession(session,bank) {
 
 function checkAttempts(s,bank,ids) {
   const ticketIds=keySet(bank.tickets);
-  assertBackup(indexed(s.attempts)&&Array.isArray(s.usedTicketIds)&&new Set(s.usedTicketIds).size===s.usedTicketIds.length&&
-    s.usedTicketIds.length===s.attempts.length,'повреждён список выдач');
+  assertBackup(indexed(s.events)&&indexed(s.attempts)&&Array.isArray(s.usedTicketIds)&&
+    new Set(s.usedTicketIds).size===s.usedTicketIds.length&&s.usedTicketIds.every((id)=>ticketIds.has(id)),
+    'повреждён список выдач');
+  const removed=new Set();
+  const used=new Set(s.usedTicketIds);
+  for (const event of s.events.filter((item)=>item.type==='result_purged')) {
+    assertBackup(Object.keys(event).every((key)=>['id','sessionId','type','timestamp','ticketIds'].includes(key))&&
+      Array.isArray(event.ticketIds)&&event.ticketIds.length,'повреждена запись удаления');
+    for (const ticketId of event.ticketIds) {
+      assertBackup(used.has(ticketId)&&!removed.has(ticketId),'повреждена запись удаления');
+      removed.add(ticketId);
+    }
+  }
+  const retained=s.usedTicketIds.filter((id)=>!removed.has(id));
+  assertBackup(retained.length===s.attempts.length,'повреждён список выдач');
   for (const [index,a] of s.attempts.entries()) {
     const clock=a.clock;
     const min=s.attempts[index-1]?.endedAt??s.createdAt;
     const max=s.endedAt??s.updatedAt;
-    assertBackup(a.ticketId===s.usedTicketIds[index]&&ticketIds.has(a.ticketId)&&ids.has(a.studentId)&&
+    assertBackup(a.ticketId===retained[index]&&ids.has(a.studentId)&&
       a.bankVersion===bank.version&&nonempty(a.reason)&&typeof a.accurate==='boolean'&&
       between(a.startedAt,min,max)&&clock&&clock.reading===s.settings.reading*1000&&
       clock.answer===s.settings.answer*1000&&time(clock.extra)&&time(clock.paused)&&
@@ -88,7 +101,8 @@ function checkResults(s,ids,byAttempt) {
   for (const r of s.results) {
     const attempt=byAttempt.get(r.attemptId);
     const previous=latest.get(r.studentId);
-    assertBackup(ids.has(r.studentId)&&r.sessionId===s.id&&attempt?.studentId===r.studentId&&attempt.status==='graded_attempt'&&
+    assertBackup(ids.has(r.studentId)&&r.sessionId===s.id&&attempt?.studentId===r.studentId&&
+      (attempt.status==='graded_attempt'||(attempt.status==='annulled_attempt'&&r.supersededAt!==null))&&
       grades.includes(r.grade)&&between(r.recordedAt,attempt.endedAt,s.updatedAt)&&r.revision===(previous?.revision??0)+1&&
       (!previous||between(previous.supersededAt,previous.recordedAt,r.recordedAt))&&
       (r.supersededAt===null||between(r.supersededAt,r.recordedAt,s.updatedAt)),'недопустимая отметка или редакция');
@@ -102,8 +116,9 @@ function checkResults(s,ids,byAttempt) {
   return latest;
 }
 
-function checkEvents(s,ids,byAttempt) {
+function checkEvents(s,ids,byAttempt,latest) {
   const results=new Map(s.results.map((result)=>[result.id,result]));
+  const issues=new Set(), marks=new Set(), annulled=new Set();
   assertBackup(indexed(s.events)&&s.events[0]?.type==='start'&&s.events[0].timestamp===s.createdAt,'повреждён журнал событий');
   for (const [index,e] of s.events.entries()) {
     const attempt=byAttempt.get(e.attemptId);
@@ -112,14 +127,33 @@ function checkEvents(s,ids,byAttempt) {
       (e.studentId===undefined?!pupilEvents.includes(e.type):ids.has(e.studentId))&&
       (e.attemptId==null?!attemptEvents.includes(e.type):!!attempt)&&
       (!attempt||e.studentId===undefined||attempt.studentId===e.studentId)&&
-      (e.type!=='exhausted'||(e.studentId===undefined)===(e.attemptId==null))&&
-      (e.type!=='issue'||attempt.ticketId===e.ticketId),'повреждён журнал событий');
+      (e.resultId===undefined||results.has(e.resultId))&&
+      (e.type!=='exhausted'||(e.studentId===undefined)===(e.attemptId==null)),'повреждён журнал событий');
+    if (e.type==='issue') {
+      assertBackup(!issues.has(e.attemptId)&&attempt.ticketId===e.ticketId&&attempt.startedAt===e.timestamp&&
+        attempt.reason===e.reason,'повреждён журнал выдач');
+      issues.add(e.attemptId);
+    }
     if (e.type==='grade') {
       const result=results.get(e.resultId);
-      assertBackup(result?.attemptId===e.attemptId&&result.studentId===e.studentId&&result.grade===e.value&&
-        result.recordedAt===e.timestamp,'повреждён журнал отметок');
+      assertBackup(issues.has(e.attemptId),'в журнале отсутствует выдача перед отметкой');
+      assertBackup(!marks.has(e.resultId)&&result?.attemptId===e.attemptId&&
+        result.studentId===e.studentId&&result.grade===e.value&&result.recordedAt===e.timestamp,'повреждён журнал отметок');
+      marks.add(e.resultId);
+    }
+    if (e.type==='result_annulled') {
+      const result=results.get(e.resultId);
+      assertBackup(!annulled.has(e.attemptId)&&marks.has(e.resultId)&&attempt.status==='annulled_attempt'&&
+        result.attemptId===e.attemptId&&result.studentId===e.studentId&&result.grade===e.prior&&
+        result.supersededAt===e.timestamp&&latest.get(e.studentId)?.id===result.id&&
+        s.attendance[e.studentId]==='annulled','повреждён журнал аннулирования');
+      annulled.add(e.attemptId);
     }
   }
+  assertBackup(issues.size===byAttempt.size&&marks.size===results.size&&
+    annulled.size===s.attempts.filter((a)=>a.status==='annulled_attempt').length&&
+    annulled.size===Object.values(s.attendance).filter((status)=>status==='annulled').length,
+    'журнал должен содержать выдачу каждого сохранённого билета и запись каждой оценки и аннулирования');
 }
 
 export function checkSession(s,bank) {
@@ -138,7 +172,7 @@ export function checkSession(s,bank) {
     [...ids].every((id)=>!waiting.includes(s.attendance[id])||s.queue.includes(id)), 'несогласованная посещаемость или очередь');
   const byAttempt=checkAttempts(s,bank,ids);
   const latest=checkResults(s,ids,byAttempt);
-  checkEvents(s,ids,byAttempt);
+  checkEvents(s,ids,byAttempt,latest);
 
   const current=byAttempt.get(s.currentAttemptId);
   const answering=[...ids].filter((id)=>s.attendance[id]==='answering');

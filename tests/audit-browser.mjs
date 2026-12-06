@@ -35,7 +35,7 @@ async function compactHistory(page,base,id,screenshots) {
   await page.value('input[type=search]','Примеров Даниил');
   const names=await page.eval(()=>[...document.querySelectorAll('.compact-person>div:first-child')].map((node)=>node.textContent));
   assert.deepEqual(names,['Примеров Даниил · № 3','Примеров Даниил · № 4']);
-  await page.eval(()=>{document.querySelector('tbody details').open=true;});
+  await page.eval(()=>{document.querySelector('tbody .result-attempts').open=true;document.querySelector('tbody .result-actions').open=true;});
   await contains(page,'Исправить отметку');
   await page.screenshot(join(screenshots,'19-history-duplicate-names.png'));
   await page.goto(base+'history.html?id='+id);
@@ -61,7 +61,7 @@ async function startExhaustion(chrome,base) {
     const bank=await sealBank({...fields,id,version,hash,key:id+'@'+version+'#'+hash,tickets:main.tickets.slice(0,2)});
     const students=[{id:'one',fullName:'Примеров Даниил',displayName:'',active:true},{id:'two',fullName:'Примеров Даниил',displayName:'',active:true}];
     const session=createSession({id:'auditor-class',name:'7А',students},bank,
-      {present:['one','two'],title:'Причастие',date:'2026-12-07',topics:bank.topics,settings:{reading:10,answer:80,nameMode:'short',planned:70}},()=>.999);
+      {present:['one','two'],title:'Причастие',date:'2026-12-07',topics:bank.topics,settings:{reading:10,answer:80,nameMode:'full',planned:70}},()=>.999);
     await saveSession(db,session,undefined,bank);db.close();
     return session.id;
   });

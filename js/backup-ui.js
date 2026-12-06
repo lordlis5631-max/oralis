@@ -1,5 +1,5 @@
 import {h,btn,link,card,heading,field,input,select,notice,muted,modal,check} from './ui.js';
-import {readAll,importStorage} from './storage.js';
+import {readAll,importStorage,clearLocalData} from './storage.js';
 import {loadBanks} from './bank.js';
 import {backup,parseBackup,download} from './results.js';
 import {isLive} from './session.js';
@@ -13,16 +13,18 @@ export function backupPage(db) {
   async function exportData(data,name='oralis-backup.json') {
     download(JSON.stringify(await backup(data),null,2),name,'application/json');
   }
+  function whenAssessmentFree(action) {
+    if (!navigator.locks) return action();
+    return navigator.locks.request('oralis-assessment',{ifAvailable:true},async (lock)=>{
+      if (!lock) throw new Error('Закройте вкладку проведения проверочной и повторите действие.');
+      await action();
+    });
+  }
   async function restore(data,mode,recovery) {
     if (operation) return;
     operation=true;
-    const apply=()=>importStorage(db,data,mode,recovery);
     try {
-      if (navigator.locks) await navigator.locks.request('oralis-assessment',{ifAvailable:true},async (lock)=>{
-        if (!lock) throw new Error('Закройте вкладку проведения проверочной, затем повторите импорт.');
-        await apply();
-      });
-      else await apply();
+      await whenAssessmentFree(()=>importStorage(db,data,mode,recovery));
       messages.replaceChildren(notice('Импорт завершён. Откройте классы или историю.','success'));
       preview.replaceChildren();
       file.value='';
@@ -54,6 +56,41 @@ export function backupPage(db) {
     const dialog=modal('Заменить локальные данные?',h('div',{class:'stack'},
       muted('Восстановление заменит классы, проверочные и банки в текущем профиле. Сначала сохраните его резервную копию.'),
       downloadButton,checkbox,message),()=>confirm);
+  }
+  function confirmClear() {
+    if (operation) return;
+    let saving=false;
+    const message=h('div',{'aria-live':'polite'});
+    const checkbox=check('Подтверждаю удаление всех локальных данных Oralis',false,(checked)=>{confirm.disabled=saving||!checked;});
+    const control=checkbox.querySelector('input');
+    const confirm=btn('Удалить все данные',async ()=>{
+      if (operation||saving||!control.checked) return;
+      operation=true;
+      confirm.disabled=true;
+      try {
+        await whenAssessmentFree(()=>clearLocalData(db));
+        ++epoch;
+        preview.replaceChildren();
+        file.value='';
+        dialog.close();
+        messages.replaceChildren(notice('Локальные данные Oralis удалены. Можно начать работу с пустыми классами.','success'));
+      } catch(e) {message.replaceChildren(notice(e.message,'danger'));}
+      finally {operation=false;confirm.disabled=!control.checked;}
+    },'danger',{disabled:true});
+    const offer=btn('Скачать копию перед удалением',async ()=>{
+      if (saving||operation) return;
+      saving=true;
+      confirm.disabled=true;
+      offer.disabled=true;
+      try {
+        await exportData(await readAll(db),'oralis-before-clear.json');
+        message.replaceChildren(notice('Проверьте, что браузер сохранил файл, перед подтверждением удаления.'));
+      } catch(e) {message.replaceChildren(notice(e.message,'danger'));}
+      finally {saving=false;offer.disabled=false;confirm.disabled=!control.checked;}
+    });
+    const dialog=modal('Удалить все локальные данные Oralis?',h('div',{class:'stack'},
+      muted('Из этого профиля будут удалены списки, все проверочные, результаты, импортированные банки и настройки Oralis. Действие необратимо.'),
+      offer,checkbox,message),()=>confirm);
   }
   file.addEventListener('change',async ()=>{
     const chosen=file.files[0];
@@ -92,5 +129,8 @@ export function backupPage(db) {
         try {await exportData(await readAll(db));}
         catch(e){messages.replaceChildren(notice(e.message,'danger'));}
       },'primary')),
-    card(h('h2',{},'Восстановить из файла'),field('JSON Oralis',file),messages,preview))];
+    card(h('h2',{},'Восстановить из файла'),field('JSON Oralis',file),preview)),
+    messages,
+    card(h('h2',{},'Удаление локальных данных'),muted('Перед передачей компьютера или сменой профиля можно очистить данные Oralis.'),
+      btn('Удалить локальные данные',confirmClear,'danger'))];
 }

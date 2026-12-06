@@ -240,7 +240,7 @@ test('D08–D09, E10–E11, G06: отмена, следующая попытка
   const copy=JSON.parse(JSON.stringify(payload));
   copy.sessions[0].usedTicketIds[0]='INVALID';
   await assert.rejects(parseBackup(JSON.stringify(copy)),/Копия/);
-  await assert.rejects(parseBackup('{"format":"oralis-backup","version":3}'));
+  await assert.rejects(parseBackup('{"format":"oralis-backup","version":4}'));
 });
 test('F04: нормализация номера и неверный ввод',()=>{
   for(const value of ['1','01','001']) assert.equal(normalizeNumber(value),'001');

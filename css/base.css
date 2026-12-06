@@ -101,6 +101,13 @@ th {background:var(--surface-muted);font-size:.875rem;white-space:nowrap}
 .compact-person-meta .result-attempts {font-size:.875rem}
 .compact-person-meta .result-attempts[open] {flex-basis:100%}
 .compact-person-meta .result-attempts summary {min-height:32px;color:var(--accent-hover)}
+.result-actions {font-size:.875rem}
+.result-actions > summary {color:var(--accent-hover);min-height:32px}
+.result-actions[open] {min-width:0}
+.result-actions-list {display:grid;gap:4px;padding-block:4px}
+.result-actions-list .button {justify-content:start;text-align:start;padding-inline:8px;white-space:normal}
+.compact-person-meta .result-actions[open] {flex-basis:100%}
+@media(max-width:599px) {.result-actions > summary {min-height:44px}}
 @media(max-width:599px) {.compact-person-meta .result-attempts summary {min-height:44px}}
 dialog {width:min(560px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--border);border-radius:var(--radius-modal);padding:24px;background:var(--surface);color:var(--text);box-shadow:var(--shadow-modal)}
 dialog[open] {display:grid;gap:16px}
