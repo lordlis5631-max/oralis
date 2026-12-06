@@ -62,5 +62,15 @@ node tools/build.mjs
 
 Браузерный сценарий открывает локальный сервер, запускает установленный Chromium во временном профиле и сохраняет снимки в `docs/screenshots/`. Если Chrome установлен по другому пути, задайте `ORALIS_CHROME` абсолютным путём к исполняемому файлу. Для проверки офлайн сервер доступен на случайном loopback-порте. Синтетические списки находятся в `tests/fixtures/` и не входят в `dist/`.
 
-Для GitHub Pages создайте отдельный репозиторий `oralis` и опубликуйте содержимое `dist/` в корне выделенной ветки `gh-pages` (включая `.nojekyll`). В Settings → Pages выберите Deploy from a branch → gh-pages → / (root). После публикации откройте страницу нового репозитория по HTTPS и проверьте главную, мобильные ключи и индикатор готовности офлайн. Для обновления заново выполните `node tools/build.mjs` и замените содержимое ветки публикации. Подробности тестов и школьных проверок — в [отчёте](docs/IMPLEMENTATION_REPORT.md).
+Создайте отдельный пустой репозиторий `oralis` на GitHub. Для первого выпуска замените `OWNER` своим именем владельца и запустите команды из корня Oralis.
+
+```powershell
+node tools/build.mjs
+git init -b gh-pages dist
+git -C dist add --all
+git -C dist commit -m "Publish Oralis static site"
+git -C dist push https://github.com/OWNER/oralis.git gh-pages
+```
+
+В Settings → Pages выберите Deploy from a branch → gh-pages → / (root). После публикации откройте страницу нового репозитория по HTTPS и проверьте главную, мобильные ключи и индикатор готовности офлайн. Для обновления выполните сборку, повторите `add`, `commit` и `push` в той же папке `dist/`. Подробности тестов и школьных проверок — в [отчёте](docs/IMPLEMENTATION_REPORT.md).
 

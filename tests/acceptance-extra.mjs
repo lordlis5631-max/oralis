@@ -209,6 +209,27 @@ async function catalogsAndZoom(chrome,base) {
     assert.ok(await page.eval(()=>document.activeElement?.matches(':focus-visible')));
     assert.ok(await page.eval(()=>document.querySelector('button.primary').getClientRects().length));
   }
+  async function reserve(count) {
+    await page.eval(async (count)=>{
+      const {loadBanks}=await import('./js/bank.js');
+      const {openStorage,getOne}=await import('./js/storage.js');
+      const {setupPage}=await import('./js/setup-ui.js');
+      const db=await openStorage();
+      const r=await getOne(db,'classes','class-0');
+      r.students=r.students.slice(0,30);
+      const [bank]=await loadBanks();
+      document.querySelector('#app').replaceChildren(...setupPage(db,{classes:[r],sessions:[]},
+        [{...bank,tickets:bank.tickets.slice(0,count)}]));
+      db.close();
+    },count);
+  }
+  await reserve(29);
+  await contains(page,'Уникальных билетов меньше');
+  await reserve(30);
+  await contains(page,'Резерв после первой выдачи каждому: 0');
+  await page.click('Начать проверочную');
+  await contains(page,'Малый резерв билетов');
+  await page.click('Отмена');
   await page.goto(base+'assessment.html?id='+data.id);
   await page.click('Продолжить ответ');
   await contains(page,'v2.1.0');
@@ -217,6 +238,13 @@ async function catalogsAndZoom(chrome,base) {
   await page.key('5','Digit5');
   await until(async ()=>(await read(page)).sessions[0].results.length===1,'результат совместимого банка');
   assert.equal((await read(page)).sessions[0].bankVersion,'2.1.0');
+  await page.click('Управление');
+  await page.click('Меню учителя');
+  await contains(page,'При дублировании экрана');
+  await page.click('Открыть меню учителя');
+  await page.value('select','technical');
+  await page.click('Заменить билет');
+  await until(async ()=>(await read(page)).sessions[0].events.some((e)=>e.type==='replace'&&e.reason==='technical'),'замена мышью с причиной');
   await page.goto(base+'keys.html');
   await page.value('select',data.bank);
   await page.value('#ticket-lookup','001');
@@ -225,7 +253,7 @@ async function catalogsAndZoom(chrome,base) {
   assert.ok(await page.eval(()=>[...document.querySelectorAll('select option')].some((option)=>option.textContent.includes('v2.0.0'))));
   assert.ok(await page.eval(()=>document.querySelector('.key-heading').innerText.includes('v2.1.0')));
   await page.close();
-  console.log('PASS A07 A09 F08 V03 V09: версия и формат снимка, два блока, 35 учеников и эквивалентные viewport при 125–200 %');
+  console.log('PASS A07 A09 B06 D11 F08 V03 V09: версия и формат снимка, 29/30 билетов, замена мышью, 35 учеников и viewport при 125–200 %');
 }
 
 async function allRosters(chrome,base,screenshots) {

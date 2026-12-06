@@ -139,7 +139,6 @@ async function cycle(chrome,context,base,temp,offline=false) {
   await page.goto(base);
   await page.size(1366,768);
   await waitText(page,'Готова к началу');
-  await shot(page,'01-home-unfinished',allow);
   await page.click('Продолжить');
   await waitText(page,'Готовы начать проверочную?');
   await page.click('Вызвать первого ученика');
@@ -265,6 +264,7 @@ async function cycle(chrome,context,base,temp,offline=false) {
     await wait(450);
     await page.key('3','Digit3');
     await waitText(page,'Не удалось сохранить данные');
+    await page.size(1024,768);
     await shot(page,'12-save-error',true);
     assert.equal((await session(page)).results.length,gradeCount);
     assert.equal(await visible(page),undefined);
@@ -335,6 +335,10 @@ async function cycle(chrome,context,base,temp,offline=false) {
       const saved=await session(page);
       assert.equal(saved.state,'unfinished');
       assert.equal(saved.queue.length,10);
+      await page.goto(base);
+      await page.size(1366,768);
+      await waitText(page,'Незавершённая');
+      await shot(page,'01-home-unfinished',true);
       await page.goto(url);
       await waitText(page,'Восстановление проверочной');
       await page.click('Продолжить ответ');

@@ -46,6 +46,8 @@ function connect(endpoint) {
 export async function browser(profile) {
   const executable=process.env.ORALIS_CHROME || (process.platform==='win32'?
     'C:/Program Files/Google/Chrome/Application/chrome.exe':'chromium');
+  const portFile=join(profile,'DevToolsActivePort');
+  await rm(portFile,{force:true});
   const flags=['--headless=new','--remote-debugging-port=0','--user-data-dir='+profile,
     '--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update',
     '--disable-sync','--no-pings','--no-proxy-server','about:blank'];
@@ -55,9 +57,12 @@ export async function browser(profile) {
   proc.stderr.on('data',(s)=>{stderr+=s;});
   let connection;
   try {
-    const data=await until(()=>readFile(join(profile,'DevToolsActivePort'),'utf8'),'Chromium '+executable);
-    const [port,path]=data.trim().split(/\r?\n/);
-    connection=await connect('ws://127.0.0.1:'+port+path);
+    connection=await until(async ()=>{
+      const data=await readFile(portFile,'utf8');
+      const [port,path]=data.trim().split(/\r?\n/);
+      if(!path?.startsWith('/devtools/browser/')) return null;
+      return connect('ws://127.0.0.1:'+port+path);
+    },'Chromium '+executable);
   } catch(e) {proc.kill();await exit;throw new Error(stderr||e.message,{cause:e});}
   return {
     api:connection,

@@ -1,6 +1,7 @@
 .projector {font-family:var(--font-projector);background:var(--bg);min-height:100vh;padding:14px clamp(14px,3vw,42px) 20px}
 .projector-inner {width:min(100%,1440px);margin:auto}
 .projector-head {display:grid;gap:6px;margin-bottom:10px}
+.projector h1[tabindex='-1'],.neutral h1[tabindex='-1'] {outline:none}
 .projector-meta {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:1rem}
 .projector-meta .ticket-number {font-weight:700;color:var(--accent-hover);background:var(--accent-soft);padding:3px 11px;border-radius:8px}
 .projector-status {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
