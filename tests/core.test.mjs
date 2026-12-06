@@ -209,6 +209,13 @@ test('D01–D05, D12: фазы, точность, пауза, увеличени
   s=run(run(s,'begin'),'grade',{grade:3},bank,10);
   assert.equal(s.results[0].grade,3);
   assert.equal(s.attempts[0].accurate,false);
+  const completed=run(s,'completed',{reason:'Учитель завершил проверочную'});
+  assert.equal(completed.state,'completed');
+  assert.equal(completed.results.length,1);
+  assert.equal(completed.currentAttemptId,null);
+  assert.equal(completed.attempts.at(-1).status,'interrupted');
+  assert.equal(completed.events.at(-1).reason,'Учитель завершил проверочную');
+  assert.ok(completed.queue.every((id)=>completed.results.every((r)=>r.studentId!==id)));
 });
 test('D08–D09, E10–E11, G06: отмена, следующая попытка, редакции, копия и отказ до записи',()=>{
   let s=run(start(),'begin');
