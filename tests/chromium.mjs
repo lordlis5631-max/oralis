@@ -94,8 +94,12 @@ export async function browser(profile) {
           await call('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1,screenWidth:width,screenHeight:height});
         },
         async key(key,code=key,modifiers=0,repeat=false) {
-          await call('Input.dispatchKeyEvent',{type:'keyDown',key,code,modifiers,autoRepeat:repeat});
-          await call('Input.dispatchKeyEvent',{type:'keyUp',key,code,modifiers});
+          const keycodes={Tab:9,Escape:27,Enter:13,Space:32};
+          const windowsVirtualKeyCode=keycodes[code]??(/^(Digit|Numpad)[0-9]$/.test(code)?
+            (code.startsWith('Numpad')?96:48)+Number(code.at(-1)):code.startsWith('Key')?code.charCodeAt(3):0);
+          const data={key,code,modifiers,windowsVirtualKeyCode};
+          await call('Input.dispatchKeyEvent',{type:'keyDown',...data,autoRepeat:repeat});
+          await call('Input.dispatchKeyEvent',{type:'keyUp',...data});
         },
         async click(label) {
           await evaluate((label)=>{
@@ -120,8 +124,10 @@ export async function browser(profile) {
           const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector});
           await call('DOM.setFileInputFiles',{nodeId,files:[resolve(path)]});
         },
-        async screenshot(path) {
-          const image=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
+        async screenshot(path,full=false) {
+          const layout=full?(await call('Page.getLayoutMetrics')).cssContentSize:null;
+          const clip=layout?{x:0,y:0,width:layout.width,height:layout.height,scale:1}:undefined;
+          const image=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:full,fromSurface:true,clip});
           await mkdir(dirname(path),{recursive:true});
           await writeFile(path,Buffer.from(image.data,'base64'));
         },

@@ -1,6 +1,6 @@
 import {h,btn,link,row,card,heading,field,input,select,notice,muted,modal,labels} from './ui.js';
 import {saveSession,getOne} from './storage.js';
-import {currentAttempt,canContinue,isLive,causes,transition,uid} from './session.js';
+import {currentAttempt,canContinue,causes,transition,uid} from './session.js';
 import {projector,neutral,privacyWarning} from './projector.js';
 import {tick,readClock,clockText} from './timer.js';
 import {backup,download} from './results.js';

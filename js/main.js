@@ -38,7 +38,7 @@ function dashboard(data) {
   };
   return [heading('Проверочные','Система устного контроля знаний',
     link('Новая проверочная','./assessment.html',unfinished.length?'':'primary')),noticeArea,
-    unfinished.length?h('div',{class:'grid'},unfinished.map(continueCard)):
+    unfinished.length?h('div',{class:'continuations'},unfinished.map(continueCard)):
       card(h('h2',{},'Подготовьте устную проверочную'),muted('Выберите класс и банк, отметьте присутствующих и задайте регламент.'),
         row(link('К спискам классов','./classes.html'),link('Открыть банк','./bank.html','quiet'))),
     h('div',{class:'split'},card(h('div',{class:'row between'},h('h2',{},'Последние проверочные'),link('Вся история','./history.html','quiet')),
@@ -56,7 +56,11 @@ async function start() {
   let db, data;
   try {
     db=await openStorage();
-    data=await readAll(db,page==='assessment.html'&&id?['sessions','banks']:undefined);
+    const sections={
+      'index.html':['sessions'],'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
+      'assessment.html':id?['sessions','banks']:['classes','sessions'],'backup.html':null
+    };
+    data=sections[page]===null?{}:await readAll(db,sections[page]);
   } catch(e) {
     if (!['keys.html','bank.html'].includes(page)) throw e;
     data={banks:[]};

@@ -17,7 +17,7 @@ export function keyBody(ticket,bank,showPrompts=false) {
       h('div',{class:'key-item'},showPrompts && muted(item.prompt+(item.request?' — '+item.request:'')),
         h('p',{},block.items.length>1 ? (index+1)+'. ' : '',h('strong',{},item.answer),
           item.reason && ' — '+item.reason),
-        item.sign!==item.answer && h('span',{class:'key-sign'},item.sign),
+        !item.answer.startsWith(item.sign) && h('span',{class:'key-sign'},item.sign),
         (item.alternatives.length || (item.details && item.details!==item.reason && item.details!==item.answer))
           ? h('details',{},h('summary',{},'Подробности'),item.details && muted(item.details),
             item.alternatives.length>0 && h('ul',{},item.alternatives.map((a)=>h('li',{},a)))) : null)))),
@@ -72,9 +72,10 @@ export function lookup(banks,mobile,offline) {
   return [mobile && h('header',{class:'key-top'},logo(),offline),
     h('div',{class:mobile?'key-main stack':'stack'},
       h('h1',{},mobile?'Ключи к билетам':'Банк билетов'),
-      card(field('Тема и версия банка',versions),meta,
-        mobile ? muted('Если версии на телефоне и проекторе различаются, выберите версию с экрана проверочной.') :
-          muted('Редакция для учителя. Равноценность билетов проверяется во время школьной апробации.'),
+      h('section',{class:mobile?'card key-search':'card'},field('Тема и версия банка',versions),!mobile && meta,
+        !mobile && muted('Редакция для учителя. Равноценность билетов проверяется во время школьной апробации.'),
         !mobile && field('Тема',filter),
-        field('Номер билета',number),row(prev,next,clear)),output)];
+        mobile?h('div',{class:'key-input-row'},field('Номер билета',number),clear):field('Номер билета',number),
+        mobile?row(prev,next):row(prev,next,clear)),output,
+      mobile && muted('Если версии на телефоне и проекторе различаются, выберите версию с экрана проверочной.'))];
 }

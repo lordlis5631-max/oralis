@@ -28,7 +28,7 @@ export function logo(href='./index.html') {
   return h('a',{class:'logo',href},h('img',{src:'./oralis.svg',alt:'',width:32,height:32}),'Oralis');
 }
 export function frame(page,main,footer) {
-  const links = () => nav.map(([href,label])=>h('a',{href:'./'+href,'aria-current':page===href?'page':null},label));
+  const links = () => nav.map(([href,label])=>h('a',{href:'./'+href,'aria-current':(page==='assessment.html'?'index.html':page)===href?'page':null},label));
   return [h('header',{class:'topbar'},h('div',{class:'top-inner'},logo(),
     h('nav',{class:'desktop-nav','aria-label':'Разделы'},links()),
     h('details',{class:'mobile-nav'},h('summary',{},'Разделы'),h('nav',{},links())))),
@@ -39,7 +39,10 @@ export function modal(title,content,actions) {
   const dialog = h('dialog',{'aria-label':title},h('h2',{},title),content);
   const close = () => dialog.close();
   dialog.append(row(btn('Отмена',close),actions(close,dialog)));
-  dialog.addEventListener('close',()=>{dialog.remove();previous?.focus();},{once:true});
+  dialog.addEventListener('keydown',(event)=>{
+    if(event.key==='Escape') {event.preventDefault();close();}
+  });
+  dialog.addEventListener('close',()=>{dialog.remove();if(!document.querySelector('dialog[open]'))previous?.focus();},{once:true});
   document.body.append(dialog);
   dialog.showModal();
   return dialog;

@@ -27,7 +27,7 @@ export function setupPage(db,data,banks,loadError) {
   const error=h('div');
   const attendance=h('div',{class:'list attendance-list'});
   const bankField=h('div',{class:'stack'});
-  const overview=h('div',{class:'stack'});
+  const overview=h('div',{class:'setup-metrics'});
   const selected=h('strong',{class:'numeric'});
   const title=input(bank?.topics.join(', ')??'',{maxlength:160,required:true});
   const date=input(today(),{type:'date',required:true});
@@ -76,13 +76,13 @@ export function setupPage(db,data,banks,loadError) {
     const timing=settings();
     const issue=reason();
     start.disabled=!!issue||saving;
-    overview.replaceChildren(
+    overview.replaceChildren(...[
       metric('Участники',selected.textContent,'Присутствующие / списочный состав'),
       metric('Билеты',bank?.tickets.length??0,bank?'Резерв после первой выдачи каждому: '+Math.max(0,bank.tickets.length-present.size):null),
       metric('Максимум',verifiedTiming(timing.reading,timing.answer)?mins(estimate(present.size,timing.reading+timing.answer)):'—','Без замен и пауз'),
       metric('План',Number.isFinite(timing.planned)?mins(estimate(present.size,timing.planned)):'—','По среднему времени ответа'),
       issue?notice(issue,loadError?'danger':'warning'):
-        bank.tickets.length<present.size*3?notice('Резерв меньше трёх билетов на ученика. Понадобится подтверждение.'):null);
+        bank.tickets.length<present.size*3?notice('Резерв меньше трёх билетов на ученика. Понадобится подтверждение.'):null].filter(Boolean));
   }
   async function save() {
     if (saving||reason()) return;

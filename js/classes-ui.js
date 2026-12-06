@@ -79,12 +79,12 @@ export function classesPage(db,initial) {
       const students=readPreview();
       if (!students) return;
       const matches=duplicates(students,mode==='add'?roster.students:[]);
-      list.append(h('h3',{},'Предпросмотр · '+students.length+' учеников'),
+      list.append(...[h('h3',{},'Предпросмотр · '+students.length+' учеников'),
         h('ol',{class:'list'},students.map((s)=>h('li',{},s.fullName))),
         matches.length?notice('Совпадающие ФИ: '+matches.join(', ')+'. Записи сохраняются отдельно.'):null,
         matches.length?check('Сохранить совпадающие ФИ отдельными записями',false,(checked)=>{
           confirmed=checked;confirmButton.disabled=!checked;
-        }):null);
+        }):null].filter(Boolean));
       confirmButton.disabled=!!matches.length;
     }
     function show(rows,format,book,api,sheet) {
@@ -94,7 +94,7 @@ export function classesPage(db,initial) {
       const count=rows.reduce((max,r)=>Math.max(max,r.length),0);
       if (count>100) throw new Error('В таблице слишком много столбцов.');
       const columns=Array.from({length:count},(_,i)=>[String(i),'Столбец '+(i+1)+(rows[0]?.[i]?' · '+String(rows[0][i]).slice(0,40):'')]);
-      details.replaceChildren(
+      details.replaceChildren(...[
         book&&field('Лист',select(book.SheetNames.map((name)=>[name,name]),sheet,(name)=>{
           try {show(workbookRows(api,book,name),'xlsx',book,api,name);}
           catch(e){reset(e.message);}
@@ -102,7 +102,7 @@ export function classesPage(db,initial) {
         format!=='json'&&field('Столбец с ФИ',select(columns,'0',(value)=>{selectedColumn=Number(value);preview();})),
         format!=='json'&&check('Первая строка — заголовок',head,(flag)=>{head=flag;preview();}),
         field('Способ сохранения',select([['add','Добавить к списку'],['replace','Заменить текущий список']],mode,(value)=>{mode=value;preview();})),
-        h('div',{class:'stack import-preview'}));
+        h('div',{class:'stack import-preview'})].filter(Boolean));
       preview();
     }
     function reset(text='') {

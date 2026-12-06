@@ -49,6 +49,16 @@ summary {cursor:pointer;min-height:44px;align-content:center}
 .card.accent {border-color:#b9c3fb;background:var(--accent-soft)}
 .card.empty {min-height:146px;align-content:center}
 .stack {display:grid;align-content:start;gap:16px;min-width:0}
+.stack > div:empty,.container > div:empty {display:none}
+.continuations {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.history-item {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0}
+.history-item + .history-item {border-top:1px solid var(--border)}
+.setup-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.setup-metrics .notice {grid-column:1/-1}
+.setup-metrics .metric {padding:12px}
+.attendance-list {max-height:264px}
+@media(max-width:450px) {.history-item {grid-template-columns:1fr auto}.history-item .pill {grid-row:2;justify-self:start}}
+@media(max-width:340px) {.setup-metrics {grid-template-columns:1fr}}
 .row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .between {justify-content:space-between}
 .grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
