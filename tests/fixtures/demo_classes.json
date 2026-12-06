@@ -1,0 +1,636 @@
+{
+  "fixtureVersion": 1,
+  "synthetic": true,
+  "classes": [
+    {
+      "id": "demo-7a",
+      "name": "7А",
+      "students": [
+        {
+          "id": "demo-7a-001",
+          "displayName": "Тестов Даниил"
+        },
+        {
+          "id": "demo-7a-002",
+          "displayName": "Макетова София"
+        },
+        {
+          "id": "demo-7a-003",
+          "displayName": "Примеров Даниил"
+        },
+        {
+          "id": "demo-7a-004",
+          "displayName": "Примеров Даниил"
+        },
+        {
+          "id": "demo-7a-005",
+          "displayName": "Примеров Максим"
+        },
+        {
+          "id": "demo-7a-006",
+          "displayName": "Демонстрационно-Длиннофамильная Александра"
+        },
+        {
+          "id": "demo-7a-007",
+          "displayName": "Примерова Анна-Мария"
+        },
+        {
+          "id": "demo-7a-008",
+          "displayName": "Черновикова Алиса"
+        },
+        {
+          "id": "demo-7a-009",
+          "displayName": "Сценариев Артём"
+        },
+        {
+          "id": "demo-7a-010",
+          "displayName": "Условнова Алиса"
+        },
+        {
+          "id": "demo-7a-011",
+          "displayName": "Проверков Сергей"
+        },
+        {
+          "id": "demo-7a-012",
+          "displayName": "Шаблонова Ева"
+        },
+        {
+          "id": "demo-7a-013",
+          "displayName": "Модельнов Лев"
+        },
+        {
+          "id": "demo-7a-014",
+          "displayName": "Вариантова Вера"
+        },
+        {
+          "id": "demo-7a-015",
+          "displayName": "Фикстуров Андрей"
+        },
+        {
+          "id": "demo-7a-016",
+          "displayName": "Сборникова Анна"
+        },
+        {
+          "id": "demo-7a-017",
+          "displayName": "Трениров Марат"
+        },
+        {
+          "id": "demo-7a-018",
+          "displayName": "Экранова Милана"
+        },
+        {
+          "id": "demo-7a-019",
+          "displayName": "Контрольнов Павел"
+        },
+        {
+          "id": "demo-7a-020",
+          "displayName": "Порядкова Ева"
+        },
+        {
+          "id": "demo-7a-021",
+          "displayName": "Листов Марат"
+        },
+        {
+          "id": "demo-7a-022",
+          "displayName": "Строкова Дарья"
+        },
+        {
+          "id": "demo-7a-023",
+          "displayName": "Клетков Андрей"
+        },
+        {
+          "id": "demo-7a-024",
+          "displayName": "Модулева Милана"
+        },
+        {
+          "id": "demo-7a-025",
+          "displayName": "Планов Владислав"
+        },
+        {
+          "id": "demo-7a-026",
+          "displayName": "Таблинова Ксения"
+        },
+        {
+          "id": "demo-7a-027",
+          "displayName": "Ключев Никита"
+        },
+        {
+          "id": "demo-7a-028",
+          "displayName": "Резервова Милана"
+        },
+        {
+          "id": "demo-7a-029",
+          "displayName": "Опросов Даниил"
+        },
+        {
+          "id": "demo-7a-030",
+          "displayName": "Номерова Виктория"
+        }
+      ]
+    },
+    {
+      "id": "demo-7g",
+      "name": "7Г",
+      "students": [
+        {
+          "id": "demo-7g-001",
+          "displayName": "Черновикова Кира"
+        },
+        {
+          "id": "demo-7g-002",
+          "displayName": "Сценариев Никита"
+        },
+        {
+          "id": "demo-7g-003",
+          "displayName": "Условнова Мария"
+        },
+        {
+          "id": "demo-7g-004",
+          "displayName": "Проверков Александр"
+        },
+        {
+          "id": "demo-7g-005",
+          "displayName": "Шаблонова София"
+        },
+        {
+          "id": "demo-7g-006",
+          "displayName": "Модельнов Тимур"
+        },
+        {
+          "id": "demo-7g-007",
+          "displayName": "Вариантова София"
+        },
+        {
+          "id": "demo-7g-008",
+          "displayName": "Фикстуров Артём"
+        },
+        {
+          "id": "demo-7g-009",
+          "displayName": "Сборникова Полина"
+        },
+        {
+          "id": "demo-7g-010",
+          "displayName": "Трениров Илья"
+        },
+        {
+          "id": "demo-7g-011",
+          "displayName": "Экранова София"
+        },
+        {
+          "id": "demo-7g-012",
+          "displayName": "Контрольнов Денис"
+        },
+        {
+          "id": "demo-7g-013",
+          "displayName": "Порядкова Анна"
+        },
+        {
+          "id": "demo-7g-014",
+          "displayName": "Листов Матвей"
+        },
+        {
+          "id": "demo-7g-015",
+          "displayName": "Строкова Милана"
+        },
+        {
+          "id": "demo-7g-016",
+          "displayName": "Клетков Михаил"
+        },
+        {
+          "id": "demo-7g-017",
+          "displayName": "Модулева Алина"
+        },
+        {
+          "id": "demo-7g-018",
+          "displayName": "Планов Михаил"
+        },
+        {
+          "id": "demo-7g-019",
+          "displayName": "Таблинова Екатерина"
+        },
+        {
+          "id": "demo-7g-020",
+          "displayName": "Ключев Владислав"
+        },
+        {
+          "id": "demo-7g-021",
+          "displayName": "Резервова Алина"
+        },
+        {
+          "id": "demo-7g-022",
+          "displayName": "Опросов Артём"
+        },
+        {
+          "id": "demo-7g-023",
+          "displayName": "Номерова Валерия"
+        },
+        {
+          "id": "demo-7g-024",
+          "displayName": "Списков Владислав"
+        },
+        {
+          "id": "demo-7g-025",
+          "displayName": "Индекснова Валерия"
+        },
+        {
+          "id": "demo-7g-026",
+          "displayName": "Сверков Матвей"
+        },
+        {
+          "id": "demo-7g-027",
+          "displayName": "Таймерова Ева"
+        },
+        {
+          "id": "demo-7g-028",
+          "displayName": "Билетнов Михаил"
+        },
+        {
+          "id": "demo-7g-029",
+          "displayName": "Тестова Мария"
+        },
+        {
+          "id": "demo-7g-030",
+          "displayName": "Макетов Никита"
+        },
+        {
+          "id": "demo-7g-031",
+          "displayName": "Примерова Вера"
+        },
+        {
+          "id": "demo-7g-032",
+          "displayName": "Учебнов Андрей"
+        }
+      ]
+    },
+    {
+      "id": "demo-8a",
+      "name": "8А",
+      "students": [
+        {
+          "id": "demo-8a-001",
+          "displayName": "Фикстуров Сергей"
+        },
+        {
+          "id": "demo-8a-002",
+          "displayName": "Сборникова Алиса"
+        },
+        {
+          "id": "demo-8a-003",
+          "displayName": "Трениров Даниил"
+        },
+        {
+          "id": "demo-8a-004",
+          "displayName": "Экранова Кира"
+        },
+        {
+          "id": "demo-8a-005",
+          "displayName": "Контрольнов Михаил"
+        },
+        {
+          "id": "demo-8a-006",
+          "displayName": "Порядкова Милана"
+        },
+        {
+          "id": "demo-8a-007",
+          "displayName": "Листов Роман"
+        },
+        {
+          "id": "demo-8a-008",
+          "displayName": "Строкова Ева"
+        },
+        {
+          "id": "demo-8a-009",
+          "displayName": "Клетков Даниил"
+        },
+        {
+          "id": "demo-8a-010",
+          "displayName": "Модулева Милана"
+        },
+        {
+          "id": "demo-8a-011",
+          "displayName": "Планов Александр"
+        },
+        {
+          "id": "demo-8a-012",
+          "displayName": "Таблинова Ксения"
+        },
+        {
+          "id": "demo-8a-013",
+          "displayName": "Ключев Иван"
+        },
+        {
+          "id": "demo-8a-014",
+          "displayName": "Резервова Диана"
+        },
+        {
+          "id": "demo-8a-015",
+          "displayName": "Опросов Тимур"
+        },
+        {
+          "id": "demo-8a-016",
+          "displayName": "Номерова Валерия"
+        },
+        {
+          "id": "demo-8a-017",
+          "displayName": "Списков Лев"
+        },
+        {
+          "id": "demo-8a-018",
+          "displayName": "Индекснова Вера"
+        },
+        {
+          "id": "demo-8a-019",
+          "displayName": "Сверков Даниил"
+        },
+        {
+          "id": "demo-8a-020",
+          "displayName": "Таймерова Мария"
+        },
+        {
+          "id": "demo-8a-021",
+          "displayName": "Билетнов Тимур"
+        },
+        {
+          "id": "demo-8a-022",
+          "displayName": "Тестова Ева"
+        },
+        {
+          "id": "demo-8a-023",
+          "displayName": "Макетов Лев"
+        },
+        {
+          "id": "demo-8a-024",
+          "displayName": "Примерова Мария"
+        },
+        {
+          "id": "demo-8a-025",
+          "displayName": "Учебнов Матвей"
+        },
+        {
+          "id": "demo-8a-026",
+          "displayName": "Пробникова Ева"
+        },
+        {
+          "id": "demo-8a-027",
+          "displayName": "Демонстров Тимур"
+        },
+        {
+          "id": "demo-8a-028",
+          "displayName": "Образцова Дарья"
+        }
+      ]
+    },
+    {
+      "id": "demo-8b",
+      "name": "8Б",
+      "students": [
+        {
+          "id": "demo-8b-001",
+          "displayName": "Строкова Вера"
+        },
+        {
+          "id": "demo-8b-002",
+          "displayName": "Клетков Никита"
+        },
+        {
+          "id": "demo-8b-003",
+          "displayName": "Модулева Екатерина"
+        },
+        {
+          "id": "demo-8b-004",
+          "displayName": "Планов Сергей"
+        },
+        {
+          "id": "demo-8b-005",
+          "displayName": "Таблинова Елизавета"
+        },
+        {
+          "id": "demo-8b-006",
+          "displayName": "Ключев Артём"
+        },
+        {
+          "id": "demo-8b-007",
+          "displayName": "Резервова Виктория"
+        },
+        {
+          "id": "demo-8b-008",
+          "displayName": "Опросов Илья"
+        },
+        {
+          "id": "demo-8b-009",
+          "displayName": "Номерова Арина"
+        },
+        {
+          "id": "demo-8b-010",
+          "displayName": "Списков Даниил"
+        },
+        {
+          "id": "demo-8b-011",
+          "displayName": "Индекснова Милана"
+        },
+        {
+          "id": "demo-8b-012",
+          "displayName": "Сверков Егор"
+        },
+        {
+          "id": "demo-8b-013",
+          "displayName": "Таймерова Мария"
+        },
+        {
+          "id": "demo-8b-014",
+          "displayName": "Билетнов Иван"
+        },
+        {
+          "id": "demo-8b-015",
+          "displayName": "Тестова Валерия"
+        },
+        {
+          "id": "demo-8b-016",
+          "displayName": "Макетов Тимур"
+        },
+        {
+          "id": "demo-8b-017",
+          "displayName": "Примерова Мария"
+        },
+        {
+          "id": "demo-8b-018",
+          "displayName": "Учебнов Александр"
+        },
+        {
+          "id": "demo-8b-019",
+          "displayName": "Пробникова Полина"
+        },
+        {
+          "id": "demo-8b-020",
+          "displayName": "Демонстров Роман"
+        },
+        {
+          "id": "demo-8b-021",
+          "displayName": "Образцова Вера"
+        },
+        {
+          "id": "demo-8b-022",
+          "displayName": "Черновиков Денис"
+        },
+        {
+          "id": "demo-8b-023",
+          "displayName": "Сценариева Виктория"
+        },
+        {
+          "id": "demo-8b-024",
+          "displayName": "Условнов Владислав"
+        },
+        {
+          "id": "demo-8b-025",
+          "displayName": "Проверкова Милана"
+        },
+        {
+          "id": "demo-8b-026",
+          "displayName": "Шаблонов Владислав"
+        },
+        {
+          "id": "demo-8b-027",
+          "displayName": "Модельнова Милана"
+        },
+        {
+          "id": "demo-8b-028",
+          "displayName": "Вариантов Тимур"
+        },
+        {
+          "id": "demo-8b-029",
+          "displayName": "Фикстурова Милана"
+        }
+      ]
+    },
+    {
+      "id": "demo-8g",
+      "name": "8Г",
+      "students": [
+        {
+          "id": "demo-8g-001",
+          "displayName": "Опросов Иван"
+        },
+        {
+          "id": "demo-8g-002",
+          "displayName": "Номерова Ксения"
+        },
+        {
+          "id": "demo-8g-003",
+          "displayName": "Списков Андрей"
+        },
+        {
+          "id": "demo-8g-004",
+          "displayName": "Индекснова Анна"
+        },
+        {
+          "id": "demo-8g-005",
+          "displayName": "Сверков Михаил"
+        },
+        {
+          "id": "demo-8g-006",
+          "displayName": "Таймерова Дарья"
+        },
+        {
+          "id": "demo-8g-007",
+          "displayName": "Билетнов Даниил"
+        },
+        {
+          "id": "demo-8g-008",
+          "displayName": "Тестова Анна"
+        },
+        {
+          "id": "demo-8g-009",
+          "displayName": "Макетов Павел"
+        },
+        {
+          "id": "demo-8g-010",
+          "displayName": "Примерова Екатерина"
+        },
+        {
+          "id": "demo-8g-011",
+          "displayName": "Учебнов Илья"
+        },
+        {
+          "id": "demo-8g-012",
+          "displayName": "Пробникова Полина"
+        },
+        {
+          "id": "demo-8g-013",
+          "displayName": "Демонстров Илья"
+        },
+        {
+          "id": "demo-8g-014",
+          "displayName": "Образцова Валерия"
+        },
+        {
+          "id": "demo-8g-015",
+          "displayName": "Черновиков Тимур"
+        },
+        {
+          "id": "demo-8g-016",
+          "displayName": "Сценариева София"
+        },
+        {
+          "id": "demo-8g-017",
+          "displayName": "Условнов Денис"
+        },
+        {
+          "id": "demo-8g-018",
+          "displayName": "Проверкова Валерия"
+        },
+        {
+          "id": "demo-8g-019",
+          "displayName": "Шаблонов Иван"
+        },
+        {
+          "id": "demo-8g-020",
+          "displayName": "Модельнова Елизавета"
+        },
+        {
+          "id": "demo-8g-021",
+          "displayName": "Вариантов Никита"
+        },
+        {
+          "id": "demo-8g-022",
+          "displayName": "Фикстурова Виктория"
+        },
+        {
+          "id": "demo-8g-023",
+          "displayName": "Сборников Сергей"
+        },
+        {
+          "id": "demo-8g-024",
+          "displayName": "Тренирова Валерия"
+        },
+        {
+          "id": "demo-8g-025",
+          "displayName": "Экранов Никита"
+        },
+        {
+          "id": "demo-8g-026",
+          "displayName": "Контрольнова Валерия"
+        },
+        {
+          "id": "demo-8g-027",
+          "displayName": "Порядков Михаил"
+        },
+        {
+          "id": "demo-8g-028",
+          "displayName": "Листова Кира"
+        },
+        {
+          "id": "demo-8g-029",
+          "displayName": "Строков Матвей"
+        },
+        {
+          "id": "demo-8g-030",
+          "displayName": "Клеткова Мария"
+        },
+        {
+          "id": "demo-8g-031",
+          "displayName": "Модулев Иван"
+        }
+      ]
+    }
+  ]
+}

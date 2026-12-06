@@ -1,0 +1,16 @@
+{
+  "fixtureVersion": 1,
+  "synthetic": true,
+  "classId": "demo-7a",
+  "initialAbsentIds": [
+    "demo-7a-028",
+    "demo-7a-029",
+    "demo-7a-030"
+  ],
+  "lateArrivalId": "demo-7a-028",
+  "expectedInitialQueueSize": 27,
+  "expectedFinalEligibleCountWithoutDeparture": 28,
+  "departureBeforeAnswerId": "demo-7a-027",
+  "expectedFinalEligibleCountWithDeparture": 27,
+  "notes": "Уход проверять отдельным вариантом либо до ответа указанного ученика; основной сквозной сценарий без ухода. RNG теста задавать так, чтобы уходящий ещё ожидал ответа."
+}
