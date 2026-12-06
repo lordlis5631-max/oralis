@@ -1,6 +1,6 @@
 import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels} from './ui.js';
 import {openStorage,readAll,localGet,localSet} from './storage.js';
-import {loadBanks} from './bank.js';
+import {combineBanks,loadBanks,sealBank} from './bank.js';
 import {canContinue,isLive} from './session.js';
 import {offlineBadge,appVersion} from './offline.js';
 import {lookup} from './tickets-ui.js';
@@ -58,7 +58,7 @@ async function start() {
     db=await openStorage();
     const sections={
       'index.html':['sessions'],'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
-      'assessment.html':id?['sessions','banks']:['classes','sessions'],'backup.html':null
+      'assessment.html':id?['sessions','banks']:['classes','sessions','banks'],'backup.html':null
     };
     data=sections[page]===null?{}:await readAll(db,sections[page]);
   } catch(e) {
@@ -68,23 +68,34 @@ async function start() {
   if (page==='assessment.html'&&id) {
     const s=data.sessions.find((item)=>item.id===id);
     if (!s) throw new Error('Проверочная не найдена в этом браузере.');
-    await assessmentPage(root,db,s,data.banks.find((b)=>b.key===s.bankKey));
+    const saved=data.banks.find((b)=>b.key===s.bankKey);
+    await assessmentPage(root,db,s,saved?await sealBank(saved):null);
     return;
   }
   const {banks,error}=await catalog;
   if (page==='keys.html'||page==='bank.html') {
-    const all=[...new Map([...banks,...data.banks].map((b)=>[b.key,b])).values()];
+    const all=combineBanks(banks,await Promise.all(data.banks.map((bank)=>sealBank(bank))));
     if (page==='keys.html') {
       root.className='key-page';
-      root.replaceChildren(...lookup(all,true,badge).filter(Boolean));
+      root.replaceChildren(...lookup(all,true,badge,db).filter(Boolean));
     } else root.replaceChildren(...frame(page,[error&&notice(error.message,'danger'),lookup(all,false)],footer()));
     return;
   }
   let content;
   switch(page) {
     case 'classes.html':content=classesPage(db,data.classes);break;
-    case 'assessment.html':content=setupPage(db,data,banks,error);break;
-    case 'history.html':content=historyPage(db,data,id);break;
+    case 'assessment.html':{
+      combineBanks(banks,data.banks);
+      content=setupPage(db,data,banks,error);
+      break;
+    }
+    case 'history.html':{
+      const saved=data.sessions.find((session)=>session.id===id);
+      const bank=data.banks.find((item)=>item.key===saved?.bankKey);
+      if (bank) data.banks=[await sealBank(bank)];
+      content=historyPage(db,data,id);
+      break;
+    }
     case 'backup.html':content=backupPage(db);break;
     default:content=dashboard(data);
   }

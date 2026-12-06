@@ -1,4 +1,7 @@
 import {isLive} from './session.js';
+import {combineBanks,sealBank} from './bank.js';
+import {numberStudents} from './student-names.js';
+import {checkSession} from './session-validation.js';
 
 export const schema = 1;
 export const dbName = 'oralis-workspace';
@@ -54,12 +57,13 @@ export async function saveClass(db,roster,revision) {
   return run(db,['classes'],true,async ({classes})=>{
     const saved=await request(classes.get(roster.id));
     if (saved?.revision!==revision) throw new Error('Список изменился в другой вкладке. Откройте его заново.');
-    const next={...roster,updatedAt:Date.now(),revision:(revision??-1)+1};
+    const next={...roster,students:numberStudents(roster.students),updatedAt:Date.now(),revision:(revision??-1)+1};
     await request(classes.put(next));
     return next;
   });
 }
 export async function saveSession(db,next,expected,bank) {
+  if (bank) bank=await sealBank(bank);
   const names=bank?['sessions','banks']:['sessions'];
   return run(db,names,true,async ({sessions,banks})=>{
     const saved=await request(sessions.get(next.id));
@@ -72,27 +76,45 @@ export async function saveSession(db,next,expected,bank) {
       const cursor=await request(sessions.getAll());
       if (cursor.some((s)=>s.id!==next.id && isLive(s))) throw new Error('Сначала закончите или сохраните текущую проверочную.');
     }
-    if (bank && !(await request(banks.getKey(bank.key)))) await request(banks.add(bank));
+    if (bank) await storeBank(banks,bank);
     await request(sessions.put(next));
     return next;
   });
 }
-export function importStorage(db,payload,mode) {
+async function storeBank(store,bank) {
+  const existing=await request(store.getAll());
+  combineBanks(existing,[bank]);
+  if (!existing.some((b)=>b.key===bank.key&&b.snapshotHash===bank.snapshotHash)) {
+    await request(store.put(bank));
+  }
+}
+
+export async function saveBank(db,bank) {
+  const verified=await sealBank(bank,{allowLegacy:false});
+  return run(db,['banks'],true,({banks})=>storeBank(banks,verified));
+}
+
+export async function importStorage(db,payload,mode,recovery) {
+  const verified=await Promise.all(payload.banks.map((bank)=>sealBank(bank,{allowLegacy:false})));
+  combineBanks(verified);
+  const byKey=new Map(verified.map((bank)=>[bank.key,bank]));
+  for (const s of payload.sessions) checkSession(s,byKey.get(s.bankKey));
+  if (payload.sessions.filter(isLive).length>1) throw new Error('В копии несколько активных проверочных.');
   return run(db,storeNames,true,async (stores)=>{
-    const existing=await request(stores.sessions.getAll());
-    if (existing.some(isLive)) throw new Error('В текущих данных есть активная проверочная.');
-    if (mode==='restore') for (const name of storeNames) await request(stores[name].clear());
-    const live=(await request(stores.sessions.getAll())).find(isLive);
-    for (const name of ['banks','classes','sessions']) {
-      const store=stores[name];
-      for (const record of payload[name]) {
-        const key=record[name==='banks'?'key':'id'];
-        if (await request(store.getKey(key))) continue;
-        if (name==='sessions' && live && isLive(record)) {
-          throw new Error('В текущих данных уже есть активный сеанс. Сохраните его как незавершённый или выберите восстановление.');
-        }
-        await request(store.add(record));
+    const existingSessions=await request(stores.sessions.getAll());
+    if (existingSessions.some(isLive)) throw new Error('В текущих данных есть активная проверочная.');
+    const existingBanks=await request(stores.banks.getAll());
+    combineBanks(existingBanks,verified);
+    if (mode==='restore') {
+      const current={classes:await request(stores.classes.getAll()),sessions:existingSessions,banks:existingBanks};
+      if (!recovery||storeNames.some((name)=>JSON.stringify(current[name])!==JSON.stringify(recovery[name]))) {
+        throw new Error('Данные изменились после скачивания копии. Сохраните новую копию перед восстановлением.');
       }
+      for (const name of storeNames) await request(stores[name].clear());
+    }
+    for (const bank of verified) await request(stores.banks.put(bank));
+    for (const name of ['classes','sessions']) for (const record of payload[name]) {
+      if (!(await request(stores[name].getKey(record.id)))) await request(stores[name].add(record));
     }
   });
 }

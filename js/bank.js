@@ -101,6 +101,57 @@ export function matchingBanks(banks, topics) {
   return banks.filter((bank) => topics.length && topics.every((topic) => bank.topics.includes(topic)));
 }
 
+const snapshotVersion=1;
+const shaPattern=/^[a-f0-9]{64}$/;
+async function sha256(bytes) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]
+    .map((x)=>x.toString(16).padStart(2,'0')).join('');
+}
+
+function snapshotContent(bank) {
+  const {id,version,subject,grade,topics,title,status,reading,answer,hash,key}=bank;
+  const grading=Object.fromEntries(['2','3','4','5'].map((n)=>[n,bank.grading[n]]));
+  const tickets=bank.tickets.map(({id,number,topic,family,lexemes,blocks})=>({
+    id,number,topic,family,lexemes,
+    blocks:blocks.map(({label,title,instruction,items})=>({
+      label,title,instruction,
+      items:items.map(({prompt,request,answer,sign,reason,details,alternatives})=>({
+        prompt,request,answer,sign,reason,details,alternatives
+      }))
+    }))
+  }));
+  return {id,version,subject,grade,topics,title,status,reading,answer,hash,key,grading,tickets};
+}
+
+function canonicalSnapshot(bank) {
+  return JSON.stringify(snapshotContent(bank),(_,value)=>object(value)?
+    Object.fromEntries(Object.keys(value).sort().map((key)=>[key,value[key]])):value);
+}
+
+export async function sealBank(bank,{allowLegacy=true}={}) {
+  validateBank(bank);
+  demand(typeof bank.hash==='string' && shaPattern.test(bank.hash) &&
+    bank.key===bank.id+'@'+bank.version+'#'+bank.hash,'недопустимый идентификатор снимка');
+  const canonical=canonicalSnapshot(bank);
+  const snapshotHash=await sha256(new TextEncoder().encode(canonical));
+  const legacy=bank.snapshotVersion===undefined&&bank.snapshotHash===undefined;
+  demand(legacy?allowLegacy:bank.snapshotVersion===snapshotVersion&&bank.snapshotHash===snapshotHash,
+    'контрольная сумма снимка не совпадает');
+  return {...JSON.parse(canonical),snapshotVersion,snapshotHash};
+}
+
+export function combineBanks(...groups) {
+  const found=new Map();
+  for (const bank of groups.flat()) {
+    const identity=JSON.stringify([bank.id,bank.version]);
+    const existing=found.get(identity);
+    demand(!existing||(existing.key===bank.key&&canonicalSnapshot(existing)===canonicalSnapshot(bank)),
+      'разные снимки для '+bank.id+' v'+bank.version);
+    if (!existing || (existing.snapshotHash===undefined && bank.snapshotHash!==undefined)) found.set(identity,bank);
+  }
+  return [...found.values()];
+}
+
 const base = new URL('../', import.meta.url);
 async function get(path) {
   const response = await fetch(new URL(path,base));
@@ -109,10 +160,20 @@ async function get(path) {
 }
 export async function loadBanks() {
   const catalog = await (await get('data/catalog.json')).json();
-  return Promise.all(catalog.map(async (meta) => {
+  const banks=await Promise.all(catalog.map(async (meta) => {
     const bytes = await (await get(meta.path)).arrayBuffer();
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))]
-      .map((x) => x.toString(16).padStart(2,'0')).join('');
-    return {...adaptBank(meta,JSON.parse(new TextDecoder().decode(bytes))),hash,key:meta.id+'@'+meta.version+'#'+hash};
+    const hash=await sha256(bytes);
+    return sealBank({...adaptBank(meta,JSON.parse(new TextDecoder().decode(bytes))),hash,key:meta.id+'@'+meta.version+'#'+hash});
   }));
+  return combineBanks(banks);
+}
+
+export async function publicBankFile(bank) {
+  return {format:'oralis-public-bank',version:1,bank:await sealBank(bank)};
+}
+
+export async function parsePublicBank(text) {
+  const data=JSON.parse(text);
+  demand(data?.format==='oralis-public-bank'&&data.version===1,'ожидается публичный файл банка Oralis');
+  return sealBank(data.bank,{allowLegacy:false});
 }

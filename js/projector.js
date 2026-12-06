@@ -2,6 +2,7 @@ import {h,btn,row,notice} from './ui.js';
 import {ticketBody} from './tickets-ui.js';
 import {currentAttempt} from './session.js';
 import {clockText,readClock} from './timer.js';
+import {studentLabels} from './student-names.js';
 
 export function neutral(title,description,...actions) {
   return h('main',{class:'neutral',id:'main'},h('section',{class:'neutral-content'},
@@ -11,10 +12,7 @@ export function neutral(title,description,...actions) {
 export function projector(session,bank,actions) {
   const attempt=currentAttempt(session);
   const ticket=bank.tickets.find((t)=>t.id===attempt.ticketId);
-  const index=session.classSnapshot.students.findIndex((s)=>s.id===attempt.studentId);
-  const student=session.classSnapshot.students[index];
-  const name=session.settings.nameMode==='number' ? 'Ученик № '+(index+1) :
-    session.settings.nameMode==='full' ? student.fullName : student.displayName || student.fullName.split(' ').slice(0,2).join(' ');
+  const name=studentLabels(session.classSnapshot.students,session.settings.nameMode).get(attempt.studentId);
   const number=h('strong',{class:'timer','aria-label':'Осталось времени'});
   const phase=h('span',{class:'timer-phase'});
   const clock=h('div',{class:'status-clock'},number,phase);

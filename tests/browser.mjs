@@ -5,6 +5,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {isolated,until} from './chromium.mjs';
 import {parseBackup} from '../js/results.js';
 import {extra,workerUpgrade} from './acceptance-extra.mjs';
+import {auditBrowser} from './audit-browser.mjs';
 
 const screenshots=resolve('docs/screenshots');
 const scenario=JSON.parse(await readFile('tests/fixtures/scenario_7a.json','utf8'));
@@ -360,7 +361,7 @@ async function cycle(chrome,context,base,temp,offline=false) {
   for(const format of ['XLSX','CSV','JSON']) await page.click(format);
   await until(async ()=>(await readdir(downloads)).filter((name)=>!name.endsWith('.crdownload')).length===3,
     'загрузки '+downloads,10000);
-  const exported=parseBackup(await readFile(join(downloads,'oralis-session.json'),'utf8'));
+  const exported=await parseBackup(await readFile(join(downloads,'oralis-session.json'),'utf8'));
   assert.deepEqual(exported.sessions[0].results,s.results);
   assert.deepEqual(exported.sessions[0].usedTicketIds,s.usedTicketIds);
   const phone=await chrome.tab(context);
@@ -464,8 +465,24 @@ async function layout(chrome,base,context) {
     await phone.value('#ticket-lookup',width===360?'047':report.n);
     await waitText(phone,'Памятка оценивания');
     await fit(phone);
+    assert.ok(await phone.eval(()=>[...document.querySelectorAll('.key-toolbar button')].every((b)=>{
+      const rect=b.getBoundingClientRect();return rect.width>=44&&rect.height>=44;
+    })));
+    assert.equal(await phone.eval(()=>document.querySelector('.key-card').dataset.keyMode),'brief');
+    const briefHeight=await phone.eval(()=>document.querySelector('.key-card').getBoundingClientRect().height);
     await shot(phone,width===360?'10-keys-360':'11-keys-long-390');
     if(width===390) await phone.screenshot(join(screenshots,'13-keys-long-390-full.png'),true);
+    await phone.click('Подробно');
+    assert.equal(await phone.eval(()=>document.querySelector('.key-card').dataset.keyMode),'detail');
+    assert.equal(await phone.eval(()=>document.querySelectorAll('.key-prompt').length),5);
+    assert.ok(await phone.eval((height)=>document.querySelector('.key-card').getBoundingClientRect().height>height,briefHeight));
+    await fit(phone);
+    await phone.eval(async ()=>{
+      await new Promise((resolve)=>requestAnimationFrame(resolve));
+      await Promise.allSettled(document.getAnimations().map((animation)=>animation.finished));
+    });
+    await shot(phone,width===360?'16-keys-detail-360':'17-keys-detail-390');
+    await phone.click('Кратко');
     await phone.click('Очистить');
     await waitText(phone,'Поиск по номеру');
   }
@@ -481,6 +498,7 @@ await isolated(async (chrome,base,temp)=>{
   const online=await cycle(chrome,context,base,temp);
   await layout(chrome,base,context);
   await extra(chrome,base,temp,online,context,screenshots);
+  await auditBrowser(chrome,base,temp,online,screenshots);
   await online.page.close();
   const offline=await cycle(chrome,await chrome.context(),base,temp,true);
   await offline.page.close();

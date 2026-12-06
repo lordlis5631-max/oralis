@@ -1,6 +1,7 @@
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate} from './ui.js';
 import {causes,canContinue,transition,uid,isLive} from './session.js';
-import {saveSession,getOne} from './storage.js';
+import {saveSession,getOne,localGet,localSet} from './storage.js';
+import {publicBankFile} from './bank.js';
 import {calculate,rowsFor,tables,csv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
@@ -24,26 +25,34 @@ export function historyPage(db,data,id) {
   const bank=data.banks.find((b)=>b.key===s.bankKey);
   if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
   let order='name';
+  let compact=localGet('history-density')==='compact';
   let writing=false;
   const root=h('div',{class:'stack'});
   const error=h('div',{'aria-live':'polite'});
   const search=input('',{type:'search',placeholder:'Введите часть имени'});
-  const table=h('div',{class:'table-scroll',tabindex:'0','aria-label':'Таблица результатов'});
+  const table=h('div',{class:'table-scroll results-table',tabindex:'0','aria-label':'Таблица результатов'});
   search.addEventListener('input',drawRows);
   function drawRows() {
     const rows=rowsFor(s,bank,order,search.value);
     const getNumber=(attempt)=>bank.tickets.find((t)=>t.id===attempt.ticketId)?.number??'';
+    const columns=compact?['ФИ','Отметка']:['ФИ','Отметка','Статус','Билет','Вызов','Ответ, с','Замены','Подробности'];
     table.replaceChildren(h('table',{},
-      h('thead',{},h('tr',{},['ФИ','Отметка','Статус','Билет','Вызов','Ответ, с','Замены','Подробности'].map((name)=>h('th',{scope:'col'},name)))),
-      h('tbody',{},rows.map((r)=>h('tr',{},h('td',{},r.student.fullName),h('td',{class:'grade'},r.result?.grade??''),
-        h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),h('td',{},r.position??''),
-        h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},r.attempts.length?h('details',{},
+      h('thead',{},h('tr',{},columns.map((name)=>h('th',{scope:'col'},name)))),
+      h('tbody',{},rows.map((r)=>{
+        const details=r.attempts.length?h('details',{class:'result-attempts'},
           h('summary',{},'Попытки ('+r.attempts.length+')'),
           h('ul',{},r.attempts.map((a)=>h('li',{},getNumber(a)+' · '+(labels[a.status]??a.status)+
             (causes[a.reason]?' · '+causes[a.reason]:'')))),
           s.events.filter((e)=>e.studentId===r.student.id&&['undo','grade'].includes(e.type)&&e.prior!=null)
             .map((e)=>h('p',{class:'small'},e.type==='undo'?'Отмена отметки '+e.prior:
-              e.prior+' → '+e.value+' · '+e.reason)),r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):''))))));
+              e.prior+' → '+e.value+' · '+e.reason)),r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
+        const mark=h('td',{class:'grade'},r.result?.grade??'');
+        return compact?
+          h('tr',{},h('td',{class:'compact-person'},h('div',{},r.name),
+            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details)),mark):
+          h('tr',{},h('td',{},r.name),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
+            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details));
+      }))));
     if (!rows.length) table.append(muted('По запросу ничего не найдено.'));
   }
   async function correct(rowData) {
@@ -54,7 +63,7 @@ export function historyPage(db,data,id) {
     const selected=select([2,3,4,5].map((n)=>[String(n),String(n)]),String(rowData.result.grade));
     const reason=input('',{maxlength:200,placeholder:'Например, ошибка ввода'});
     const message=h('div');
-    modal('Исправить отметку',h('div',{class:'stack'},h('strong',{},rowData.student.fullName),
+    modal('Исправить отметку',h('div',{class:'stack'},h('strong',{},rowData.name),
       muted('Текущая отметка '+rowData.result.grade+'. Изменение сохранится в истории.'),
       field('Новая отметка',selected),field('Причина',reason),message),(close)=>
         btn('Подтвердить изменение',async ()=>{
@@ -76,7 +85,7 @@ export function historyPage(db,data,id) {
       if (!s || s.bankKey!==bank.key) throw new Error('Ведомость изменилась. Откройте её заново.');
       if (format==='json') {
         const roster=data.classes.find((c)=>c.id===s.classId);
-        download(JSON.stringify(backup({classes:roster?[roster]:[],sessions:[s],banks:[bank]},'oralis-session'),null,2),
+        download(JSON.stringify(await backup({classes:roster?[roster]:[],sessions:[s],banks:[bank]},'oralis-session'),null,2),
           'oralis-session.json','application/json');
       } else {
         const sheets=tables(s,bank,order);
@@ -85,21 +94,35 @@ export function historyPage(db,data,id) {
       }
     } catch (e) {error.replaceChildren(notice('Экспорт не выполнен. '+e.message,'danger'));}
   }
-  function render() {
+  async function exportBank() {
+    try {
+      download(JSON.stringify(await publicBankFile(bank),null,2),'oralis-bank-v'+bank.version+'.json','application/json');
+    } catch (e) {error.replaceChildren(notice('Файл банка не создан. '+e.message,'danger'));}
+  }
+  function render(focusMode=false) {
     const m=calculate(s);
+    root.classList.toggle('history-compact',compact);
+    const density=btn(compact?'Полная ведомость':'Компактная ведомость',()=>{
+      compact=!compact;
+      localSet('history-density',compact?'compact':'full');
+      render(true);
+    },'',{'aria-pressed':String(compact)});
+    const exports=row(...['xlsx','csv','json'].map((format)=>btn(format.toUpperCase(),()=>exportAs(format),format==='xlsx'?'primary':'')),
+      btn('Скачать банк для ключей',exportBank,'quiet'));
     root.replaceChildren(heading(s.classSnapshot.name+' · '+s.title,formatDate(s.date)+' · Банк v'+s.bankVersion,
       canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html')),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
-      h('div',{class:'metrics'},
+      !compact?h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),
         metric('Средняя отметка',fmt(m.mean),'Оценено '+m.checked),
         metric('Успешность 3–5',fmt(m.success,percent),'Среди '+m.checked+' оценённых'),
-        metric('Замены',m.replaced,'Из '+m.issued+' выдач · '+fmt(m.ratio,percent))),
-      card(h('div',{class:'row between'},h('h2',{},'Ведомость'),row(...['xlsx','csv','json'].map((format)=>
-        btn(format.toUpperCase(),()=>exportAs(format),format==='xlsx'?'primary':'')))),
-      h('div',{class:'grid'},field('Поиск по ФИ',search),
+        metric('Замены',m.replaced,'Из '+m.issued+' выдач · '+fmt(m.ratio,percent))):
+        muted('Опрошено '+m.checked+' из '+m.present+' · Средняя отметка '+fmt(m.mean)),
+      card(h('div',{class:'row between'},h('h2',{},'Ведомость'),density),
+      !compact&&exports,
+      h('div',{class:'grid history-filters'},field('Поиск по ФИ',search),
         field('Порядок',select([['name','По алфавиту'],['call','По порядку вызова']],order,(value)=>{order=value;drawRows();}))),
-      table),
+      table,compact&&h('details',{},h('summary',{},'Экспорт и банк для ключей'),exports)),
       card(h('h2',{},'Сводка работы'),h('div',{class:'grid'},
         h('div',{class:'stack'},h('p',{},'Отсутствовали: '+m.absent+' · не оценены: '+m.ungraded+' · отложены: '+m.deferred),
           h('p',{},'Доля 4–5 среди '+m.checked+' оценённых: '+fmt(m.quality,percent)),
@@ -107,6 +130,7 @@ export function historyPage(db,data,id) {
           h('p',{},'Среднее активное время: '+(m.answerMean===null?empty:fmt(m.answerMean/1000)+' с')+' · достоверных попыток: '+m.answerCount)),
         h('div',{class:'stack'},h('h3',{},'Причины замен'),Object.entries(m.replacementReasons).map(([reason,n])=>h('p',{},causes[reason]+': '+n))))));
     drawRows();
+    if (focusMode) density.focus();
   }
   render();
   return root;

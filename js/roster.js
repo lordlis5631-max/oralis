@@ -87,7 +87,7 @@ export function applyRoster(old,incoming,mode) {
   }
   const current=incoming.map((s)=>{
     const original=byName.get(nameKey(s.fullName))?.shift();
-    return {...s,displayName:s.displayName||original?.displayName||'',id:original?.id??uid(),active:true};
+    return {...original,...s,displayName:s.displayName||original?.displayName||'',id:original?.id??uid(),active:true};
   });
   const retained=new Set(current.map((s)=>s.id));
   return [...current,...old.filter((s)=>!retained.has(s.id)).map((s)=>({...s,active:false}))];

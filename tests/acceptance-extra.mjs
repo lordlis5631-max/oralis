@@ -26,6 +26,26 @@ async function backups(chrome,source,sourceContext,base,temp) {
   await clean.value('select','restore');
   await clean.click('Применить копию');
   await chrome.api.call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:out,browserContextId:target});
+  const disabled=()=>clean.eval(()=>[...document.querySelectorAll('dialog[open] button')].find((b)=>b.textContent==='Подтвердить импорт').disabled);
+  assert.equal(await disabled(),true);
+  await clean.click('Скачать текущую копию');
+  await until(async ()=>(await readdir(out)).includes('oralis-before-restore.json'),'копия перед восстановлением');
+  assert.equal(await disabled(),true);
+  await clean.eval(async ()=>{
+    const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+    const db=await openStorage();
+    const roster=await getOne(db,'classes','class-0');
+    await saveClass(db,{...roster,name:'7А (вторая вкладка)'},roster.revision);
+    db.close();
+  });
+  await clean.eval(()=>document.querySelector('dialog[open] input[type=checkbox]').click());
+  await clean.click('Подтвердить импорт');
+  await contains(clean,'Данные изменились после скачивания копии');
+  assert.equal((await read(clean)).classes.find((c)=>c.id==='class-0').name,'7А (вторая вкладка)');
+  await clean.click('Применить копию');
+  await clean.click('Скачать текущую копию');
+  await contains(clean,'Проверьте, что браузер сохранил файл');
+  await clean.eval(()=>document.querySelector('dialog[open] input[type=checkbox]').click());
   await clean.click('Подтвердить импорт');
   await contains(clean,'Импорт завершён');
   assert.deepEqual(await read(clean),prior);
@@ -188,10 +208,12 @@ async function catalogsAndZoom(chrome,base) {
     const db=await openStorage(),r=await getOne(db,'classes','class-0');
     r.students=Array.from({length:35},(_,i)=>({id:'s'+i,fullName:'Синтетический Ученик '+(i+1),displayName:'',active:true}));
     await saveClass(db,r,r.revision);
-    const [main]=await loadBanks();
+    const [{snapshotHash,snapshotVersion,...main}]=await loadBanks();
     const hash='b'.repeat(64),version='2.1.0',id='testing-two-blocks';
     const alt={...adaptBank({id,version,subject:main.subject,grade:7,topics:['Тестовая тема'],format:'blocks-v1'},{
-      ...main,reading:0,answer:15,tickets:main.tickets.slice(0,4).map((t)=>({...t,blocks:t.blocks.slice(0,2)}))
+      ...main,reading:0,answer:15,tickets:main.tickets.slice(0,4).map((t)=>({...t,blocks:[
+        {...t.blocks[0],items:[{...t.blocks[0].items[0],request:'Назовите исходный глагол отдельно.'}]},t.blocks[1]
+      ]}))
     }),hash,key:id+'@'+version+'#'+hash};
     const s=createSession(r,alt,{present:['s0','s1','s2'],topics:alt.topics,date:'2026-12-07',title:'Тестовый банк',
       settings:{reading:0,answer:15,nameMode:'short',planned:15}},()=>0);
@@ -234,6 +256,7 @@ async function catalogsAndZoom(chrome,base) {
   await page.click('Продолжить ответ');
   await contains(page,'v2.1.0');
   assert.equal(await page.eval(()=>document.querySelectorAll('.ticket-block').length),2);
+  assert.ok(await page.eval(()=>document.querySelector('.ticket-block .task-text').textContent.includes('Назовите исходный глагол отдельно.')));
   await wait(450);
   await page.key('5','Digit5');
   await until(async ()=>(await read(page)).sessions[0].results.length===1,'результат совместимого банка');
@@ -253,7 +276,7 @@ async function catalogsAndZoom(chrome,base) {
   assert.ok(await page.eval(()=>[...document.querySelectorAll('select option')].some((option)=>option.textContent.includes('v2.0.0'))));
   assert.ok(await page.eval(()=>document.querySelector('.key-heading').innerText.includes('v2.1.0')));
   await page.close();
-  console.log('PASS A07 A09 B06 D11 F08 V03 V09: версия и формат снимка, 29/30 билетов, замена мышью, 35 учеников и viewport при 125–200 %');
+  console.log('PASS A07 A09 AUD-04 B06 D11 F08 V03 V09: request одиночного задания, 29/30 билетов, замена мышью, 35 учеников и viewport при 125–200 %');
 }
 
 async function allRosters(chrome,base,screenshots) {

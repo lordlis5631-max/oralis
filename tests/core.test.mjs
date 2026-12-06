@@ -217,7 +217,7 @@ test('D01–D05, D12: фазы, точность, пауза, увеличени
   assert.equal(completed.events.at(-1).reason,'Учитель завершил проверочную');
   assert.ok(completed.queue.every((id)=>completed.results.every((r)=>r.studentId!==id)));
 });
-test('D08–D09, E10–E11, G06: отмена, следующая попытка, редакции, копия и отказ до записи',()=>{
+test('D08–D09, E10–E11, G06: отмена, следующая попытка, редакции, копия и отказ до записи',async ()=>{
   let s=run(start(),'begin');
   const first=s.currentStudentId;
   s=run(s,'grade',{grade:2});
@@ -235,12 +235,12 @@ test('D08–D09, E10–E11, G06: отмена, следующая попытка
   s=run(s,'correct',{studentId:first,grade:5,reason:'Уточнение'});
   eq(s.results.map((r)=>r.grade),[2,4,5]);
   assert.equal(calculate(s).mean,5);
-  const payload=backup({classes:rosters,sessions:[s],banks:[bank]});
-  eq(parseBackup(JSON.stringify(payload)),JSON.parse(JSON.stringify(payload)));
+  const payload=await backup({classes:rosters,sessions:[s],banks:[bank]});
+  eq(await parseBackup(JSON.stringify(payload)),JSON.parse(JSON.stringify(payload)));
   const copy=JSON.parse(JSON.stringify(payload));
   copy.sessions[0].usedTicketIds[0]='INVALID';
-  assert.throws(()=>parseBackup(JSON.stringify(copy)),/Копия/);
-  assert.throws(()=>parseBackup('{"format":"oralis-backup","version":2}'));
+  await assert.rejects(parseBackup(JSON.stringify(copy)),/Копия/);
+  await assert.rejects(parseBackup('{"format":"oralis-backup","version":3}'));
 });
 test('F04: нормализация номера и неверный ввод',()=>{
   for(const value of ['1','01','001']) assert.equal(normalizeNumber(value),'001');

@@ -4,6 +4,7 @@ import {currentAttempt,canContinue,causes,transition,uid} from './session.js';
 import {projector,neutral,privacyWarning} from './projector.js';
 import {tick,readClock,clockText} from './timer.js';
 import {backup,download} from './results.js';
+import {studentLabels} from './student-names.js';
 
 const debounce=420;
 const focusedEditor=()=>!!document.activeElement?.closest('input,textarea,select,[contenteditable]');
@@ -49,9 +50,13 @@ export async function assessmentPage(root,db,initial,bank) {
   const held=new Set();
 
   const elapsed=()=>Math.max(0,performance.now()-anchor);
-  function auditSnapshot() {
-    download(JSON.stringify(backup({classes:[],sessions:[s],banks:[bank]},'oralis-session'),null,2),
-      'oralis-session.json','application/json');
+  async function auditSnapshot() {
+    try {
+      const copy=await backup({classes:[],sessions:[s],banks:[bank]},'oralis-session');
+      download(JSON.stringify(copy,null,2),'oralis-session.json','application/json');
+    } catch (e) {
+      root.querySelector('.neutral-content,[data-error]')?.append(notice(e.message,'danger'));
+    }
   }
   function focusScreen() {
     root.querySelector('h1[tabindex]')?.focus({preventScroll:true});
@@ -71,7 +76,7 @@ export async function assessmentPage(root,db,initial,bank) {
       return;
     }
     if (view==='admin') {mount(menu());return;}
-    if (s.blocked && view!=='saved' && canContinue(s)) view='exhausted';
+    if (s.blocked && !['saved','gate','blank'].includes(view) && canContinue(s)) view='exhausted';
     if (view==='ticket' && s.state==='active' && currentAttempt(s)) {
       projected=projector(s,bank,{pause:()=>act({type:'pause',reason:'Пауза'},'pause'),replace:()=>replace(),defer:()=>act({type:'defer'},'ticket'),
         fullscreen,menu:()=>act({type:'pause',reason:'Меню учителя'},'gate'),grade:mark});
@@ -99,9 +104,13 @@ export async function assessmentPage(root,db,initial,bank) {
     }
     const a=currentAttempt(s);
     if (view==='exhausted') {
-      mount(neutral(messages.exhausted,'Все уникальные билеты этой версии уже выданы. Текущий ответ и результаты сохранены.',
-        btn('Сохранить незавершённой',()=>act({type:'unfinished',reason:'Исчерпан банк'},'saved'),'primary'),
-        btn('Меню учителя',()=>{view='gate';showGate();}),
+      const remaining=a?'Текущая попытка сохранена. Можно отозвать запрос замены, если ученик может продолжать ответ самостоятельно.':
+        'Результаты и очередь сохранены. Для оставшихся учеников можно организовать отдельную проверочную.';
+      mount(neutral(messages.exhausted,'Все уникальные билеты этой версии уже выданы. '+remaining,
+        a&&btn('Отозвать запрос замены',confirmWithdrawal,'primary'),
+        btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную')),
+        btn('Сохранить незавершённой',()=>act({type:'unfinished',reason:'Исчерпан банк'},'saved')),
+        btn('Меню учителя',()=>{view='gate';show();}),
         btn('Скачать сеанс JSON',auditSnapshot)));
       return;
     }
@@ -116,15 +125,14 @@ export async function assessmentPage(root,db,initial,bank) {
       view!=='blank'&&btn('Меню учителя',()=>{view='gate';show();}),
       view!=='blank'&&btn('Полный экран',fullscreen)));
   }
-  function showGate() {
-    mount(neutral(messages.pause,privacyWarning(),
-      btn('Открыть меню учителя',()=>{view='admin';show();},'primary'),
-      btn('Назад',()=>{view='exhausted';show();})));
+  function confirmWithdrawal() {
+    modal('Продолжить текущий ответ?',muted('Подтвердите, что ученик может самостоятельно продолжить работу с прежним условием. Таймер возобновится с сохранённого остатка.'),(close)=>
+      btn('Продолжить с текущим билетом',()=>{close();void act({type:'withdrawReplacement',confirmed:true},'ticket');},'primary'));
   }
   function changeView(next,command) {
     if (command.type==='checkpoint') return;
     view=s.state==='completed'||s.state==='cancelled'?'done':next;
-    if (command.type==='grade'||command.type==='correct'||command.type==='begin'||command.type==='undo'||command.type==='replace') {
+    if (command.type==='grade'||command.type==='correct'||command.type==='begin'||command.type==='undo'||command.type==='replace'||command.type==='withdrawReplacement') {
       preventGradeUntil=performance.now()+debounce;
     }
     show();
@@ -217,16 +225,17 @@ export async function assessmentPage(root,db,initial,bank) {
   function menu() {
     const a=currentAttempt(s);
     const list=s.classSnapshot.students;
+    const names=studentLabels(list,'full',{includeShortMatches:true});
     const actions=h('div',{'data-error':''});
     const rows=h('div',{class:'list'},list.map((p)=>{
       const state=s.attendance[p.id];
-      return h('div',{class:'row between'},h('div',{},p.fullName,' ',h('span',{class:'pill'},labels[state])),
+      return h('div',{class:'row between'},h('div',{},names.get(p.id),' ',h('span',{class:'pill'},labels[state])),
         row(s.queue.includes(p.id)&&btn('Вызвать следующим',()=>act({type:'order',studentId:p.id},'admin'),'quiet'),
           ['waiting','deferred','answering'].includes(state)&&!s.correction&&btn('Ушёл',()=>act({type:'leave',studentId:p.id},'admin'),'quiet'),
           ['absent','left_ungraded'].includes(state)&&btn('Добавить в очередь',()=>act({type:'arrive',studentId:p.id},'admin'),'quiet')));
     }));
     const correction=s.correction && card(h('h2',{},'Исправление оценки'),
-      muted(list.find((p)=>p.id===s.currentStudentId)?.fullName??''),
+      muted(names.get(s.currentStudentId)??''),
       field('Причина исправления',input('Исправление ошибочной отметки',{id:'correction-reason'})),
       row(...[2,3,4,5].map((grade)=>btn('Поставить '+grade,()=>act({type:'correct',grade,studentId:s.currentStudentId,
         reason:document.querySelector('#correction-reason').value},'ticket'))),
@@ -271,7 +280,7 @@ export async function assessmentPage(root,db,initial,bank) {
     };
     else if (code==='Escape'&&canContinue(s)) command=()=>{
       if(projected) return act({type:'pause',reason:'Escape'},'gate');
-      view='gate';if(s.blocked)showGate();else show();
+      view='gate';show();
     };
     else if (code==='KeyF') command=fullscreen;
     if (command) {

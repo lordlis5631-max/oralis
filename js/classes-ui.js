@@ -4,9 +4,10 @@ import {uid} from './session.js';
 import {cleanName,validName,textTable,rosterJson,previewNames,duplicates,sortNames,applyRoster} from './roster.js';
 import {xlsx,readWorkbook,workbookRows} from './workbook.js';
 import {download} from './results.js';
+import {numberStudents} from './student-names.js';
 
 export function classesPage(db,initial) {
-  let classes=initial;
+  let classes=initial.map((roster)=>({...roster,students:numberStudents(roster.students)}));
   let active=classes.find((c)=>!c.archived)?.id??classes[0]?.id;
   let showArchive=false;
   let busy=false;
@@ -50,7 +51,7 @@ export function classesPage(db,initial) {
           }
           if (duplicates([{fullName}],roster.students.filter((p)=>p.id!==student?.id)).length &&
             !duplicate.querySelector('input').checked) {duplicate.hidden=false;return;}
-          const result={id:student?.id??uid(),fullName,displayName,active:student?.active??true};
+          const result={...student,id:student?.id??uid(),fullName,displayName,active:student?.active??true};
           const students=student?roster.students.map((p)=>p.id===student.id?result:p):[...roster.students,result];
           void save({...roster,students},close);
         },'primary'));
@@ -164,8 +165,8 @@ export function classesPage(db,initial) {
             btn('Скачать список JSON',()=>download(JSON.stringify({format:'oralis-roster',version:1,students:roster.students.filter((s)=>s.active)},null,2),
               'oralis-roster.json','application/json')),
             btn(roster.archived?'Вернуть класс':'Архивировать класс',()=>save({...roster,archived:!roster.archived}))),
-          students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{},'ФИ'),h('th',{},'Действия'))),
-            h('tbody',{},students.map((p)=>h('tr',{},h('td',{},p.fullName,p.displayName&&h('div',{class:'muted small'},p.displayName),
+          students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'№'),h('th',{scope:'col'},'ФИ'),h('th',{scope:'col'},'Действия'))),
+            h('tbody',{},students.map((p)=>h('tr',{},h('td',{class:'numeric'},p.number),h('td',{},p.fullName,p.displayName&&h('div',{class:'muted small'},p.displayName),
               !p.active&&h('span',{class:'pill'},'Архив')),h('td',{},row(
                 btn('Правка',()=>editStudent(roster,p),'quiet'),
                 p.active&&btn('↑',()=>move(roster,p,-1),'quiet',{'aria-label':'Выше '+p.fullName}),

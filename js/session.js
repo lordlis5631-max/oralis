@@ -1,5 +1,6 @@
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
+import {numberStudents} from './student-names.js';
 
 export const uid = () => crypto.randomUUID();
 export const isLive = (s) => ['draft','active','paused'].includes(s.state);
@@ -31,7 +32,7 @@ export function selection(bank,topics,settings,count) {
 }
 
 export function createSession(roster,bank,config,rng=Math.random,now=Date.now()) {
-  const students = roster.students.filter((s)=>s.active);
+  const students = numberStudents(roster.students).filter((s)=>s.active);
   const present = new Set(config.present);
   const queue = shuffle(students.filter((s)=>present.has(s.id)).map((s)=>s.id),rng);
   const issue = selection(bank,config.topics,config.settings,queue.length);
@@ -67,18 +68,21 @@ function finishAttempt(s,a,status,now) {
   Object.assign(a,{status,endedAt:now,...readClock(a.clock),pausedMs:a.clock.paused});
   s.currentAttemptId = null;
 }
+function completeIfEmpty(s,now) {
+  if (s.currentStudentId || s.queue.length) return false;
+  s.state='completed';
+  s.blocked=false;
+  s.endedAt=now;
+  log(s,'complete',now);
+  return true;
+}
 function issue(s,bank,rng,now,reason) {
-  if (!s.currentStudentId && !s.queue.length) {
-    s.state='completed';
-    s.endedAt=now;
-    log(s,'complete',now);
-    return;
-  }
+  if (completeIfEmpty(s,now)) return;
   const {ticket,filter} = pickTicket(bank,s.usedTicketIds,rng);
   if (!ticket) {
     s.blocked=true;
     s.state='paused';
-    log(s,'exhausted',now,{studentId:s.currentStudentId});
+    log(s,'exhausted',now);
     return;
   }
   const studentId = s.currentStudentId || s.queue.shift();
@@ -107,6 +111,7 @@ function record(s,a,grade,now,reason) {
 }
 
 export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=Math.random}={}) {
+  now=Math.max(now,previous.updatedAt);
   const s = structuredClone(previous);
   const a = currentAttempt(s);
   if (a && s.state==='active') a.clock=tick(a.clock,elapsed);
@@ -115,7 +120,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     if (!a || s.state!=='active' || s.blocked) fail('Сначала откройте билет и возобновите ответ.');
   };
   const pause = () => {
-    if (a && s.state==='active') a.pauseStartedAt=now;
+    if (a?.status==='answering' && s.state==='active') a.pauseStartedAt=now;
     s.state='paused';
   };
   const closePause = () => {
@@ -157,8 +162,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       issue(s,bank,rng,now,'queue');
       break;
     case 'replace':
-      if (command.fromPause && a && s.state==='paused' && !s.blocked) closePause();
-      else inFlight();
+      if (!(command.fromPause && a && s.state==='paused' && !s.blocked)) inFlight();
       if (!Object.hasOwn(causes,reason)) fail('Выберите причину замены.');
       if (s.usedTicketIds.length===bank.tickets.length) {
         pause();
@@ -166,9 +170,18 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         log(s,'exhausted',now,{studentId:a.studentId,attemptId:a.id,reason});
         break;
       }
+      closePause();
       finishAttempt(s,a,'replaced',now);
       log(s,'replace',now,{studentId:a.studentId,attemptId:a.id,reason});
       issue(s,bank,rng,now,reason);
+      break;
+    case 'withdrawReplacement':
+      if (!a || !s.blocked || !['paused','unfinished'].includes(s.state) || command.confirmed!==true) {
+        fail('Подтвердите возможность продолжить ответ по текущему билету.');
+      }
+      s.blocked=false;
+      restore();
+      log(s,'replacement_withdrawn',now,{studentId:a.studentId,attemptId:a.id});
       break;
     case 'defer':
       if (!a || !['active','paused'].includes(s.state) || s.blocked) fail('Нет открытого ответа.');
@@ -201,16 +214,18 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       log(s,'arrive',now,{studentId,prior:previous.attendance[studentId],value:'waiting'});
       break;
     case 'leave':
-      if (!canContinue(s) || !['waiting','deferred','answering'].includes(s.attendance[studentId])) fail('Статус нельзя изменить.');
+      if (!canContinue(s) || (s.correction && s.currentStudentId===studentId) ||
+        !['waiting','deferred','answering'].includes(s.attendance[studentId])) fail('Статус нельзя изменить.');
       if (a?.studentId===studentId) {
         closePause();
         finishAttempt(s,a,'interrupted',now);
         s.currentStudentId=null;
-        pause();
+        if (s.state!=='unfinished') pause();
       }
       s.queue=s.queue.filter((id)=>id!==studentId);
       s.attendance[studentId]='left_ungraded';
       log(s,'leave',now,{studentId,prior:previous.attendance[studentId],value:'left_ungraded'});
+      completeIfEmpty(s,now);
       break;
     case 'undo': {
       if (s.state==='cancelled' || s.correction) fail('Исправление уже открыто или работа отменена.');
@@ -242,6 +257,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         s.currentStudentId=null;
         s.correction=null;
         if (!s.blocked) issue(s,bank,rng,now,'queue');
+        else completeIfEmpty(s,now);
       }
       break;
     }
@@ -272,6 +288,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         s.correction=null;
       }
       s.state=type;
+      if (type!=='unfinished') s.blocked=false;
       s.endedAt=type==='unfinished'?null:now;
       log(s,type,now,{reason});
       break;
