@@ -1,0 +1,43 @@
+.projector {font-family:var(--font-projector);background:var(--bg);min-height:100vh;padding:14px clamp(14px,3vw,42px) 20px}
+.projector-inner {width:min(100%,1440px);margin:auto}
+.projector-head {display:grid;gap:6px;margin-bottom:10px}
+.projector-meta {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:1rem}
+.projector-meta .ticket-number {font-weight:700;color:var(--accent-hover);background:var(--accent-soft);padding:3px 11px;border-radius:8px}
+.projector-status {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.projector-name {font-size:clamp(1.5rem,3vw,1.875rem);font-weight:700;line-height:1.15;letter-spacing:-.02em}
+.status-clock {display:flex;align-items:center;gap:12px;color:var(--accent-hover)}
+.status-clock.late {color:var(--danger)}
+.status-clock.warning {color:var(--warning)}
+.timer {font-size:clamp(2.25rem,5vw,3rem);line-height:1.04;font-weight:700;min-width:5ch;text-align:right}
+.timer-phase {min-width:9ch}
+.time-track {height:4px;background:var(--border);border-radius:8px;overflow:hidden}
+.time-track > div {height:100%;background:var(--accent);width:100%}
+.ticket-body {background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.ticket-block {display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:12px 18px}
+.ticket-block + .ticket-block {border-top:1px solid var(--border)}
+.ticket-block h2 {font-size:1.25rem;margin-bottom:3px}
+.letter {background:var(--accent-soft);color:var(--accent-hover);width:29px;height:29px;border-radius:8px;display:grid;place-items:center;font-size:1.12rem;font-weight:700}
+.instruction {font-size:1.125rem;line-height:1.27;color:var(--text-secondary);margin:2px 0 5px}
+.task-text {font-size:clamp(1.375rem,2.1vw,1.65rem);line-height:1.31;margin:0}
+ol.task-text {padding-left:1.35em}
+.controls {display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.controls .button {min-height:40px}
+.neutral {display:grid;min-height:100vh;place-items:center;padding:24px;text-align:center;background:var(--surface-muted)}
+.neutral-content {max-width:680px;display:grid;gap:18px;justify-items:center}
+.neutral h1 {font-size:clamp(1.75rem,4vw,2.55rem)}
+.neutral .row {justify-content:center}
+.scroll-hint {padding-bottom:8px;color:var(--text-secondary);font-size:.875rem}
+.key-page {max-width:660px;margin:auto;padding:0 16px 24px}
+.key-top {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:62px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.key-main input {min-height:50px;font-size:1.2rem}
+.key-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.key-heading h2 {font-size:1.8rem}
+.key-block {border-top:1px solid var(--border);padding-top:10px;display:grid;gap:6px}
+.key-item {font-size:1.0625rem;line-height:1.42}
+.key-item + .key-item {margin-top:5px}
+.key-sign {font-weight:600;color:var(--accent-hover);font-size:.875rem}
+.key-item details,.rubric {color:var(--text-secondary);font-size:.9rem}
+.catalog-numbers {display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:5px}
+@media(max-height:700px) {.projector {padding-top:8px}.ticket-block {padding-block:8px}.projector-head {margin-bottom:7px}.ticket-block h2 {font-size:1.1rem}.task-text {font-size:1.375rem}}
+@media(max-width:600px) {.ticket-block {padding:8px;grid-template-columns:29px minmax(0,1fr);gap:6px}.status-clock {flex-wrap:wrap}.projector-meta {font-size:.9rem}.instruction {font-size:1rem}}
+
