@@ -1,5 +1,3 @@
-import {literatureSubject,sameChapters,ticketChapters,workInfo} from './bank-context.js';
-
 export const letters = ['А', 'Б', 'В'];
 export const normalizeNumber = (value) => /^\d{1,3}$/.test(value.trim()) && +value > 0
   ? String(+value).padStart(3, '0') : null;
@@ -90,18 +88,7 @@ export function adaptBank(meta, raw) {
   const {id, version, subject, grade, topics} = meta;
   demand(['pr7-v2','blocks-v1'].includes(meta.format), 'неизвестный формат ' + meta.format);
   const model = meta.format === 'pr7-v2' ? participle(raw, meta) : raw;
-  const bank=validateBank({...model,id,version,subject,grade,topics});
-  const work=workInfo(id);
-  if (work&&version==='2.0.0') {
-    demand(subject===literatureSubject&&topics.length===1&&meta.count===48&&bank.tickets.length===meta.count&&bank.reading===10&&bank.answer===50&&
-      bank.tickets.every((ticket,index)=>{
-        const number=String(index+1).padStart(3,'0');
-        return ticket.number===number&&ticket.id===work.prefix+number&&ticket.topic===topics[0]&&
-          ticket.blocks.length===2&&sameChapters(ticketChapters(ticket),work.chapters)&&
-          ticket.blocks.every((block,i)=>block.label===letters[i]&&block.items.length===1);
-      }), 'неверный состав литературного комплекта '+id);
-  }
-  return bank;
+  return validateBank({...model,id,version,subject,grade,topics});
 }
 
 export function publicTicket(ticket) {

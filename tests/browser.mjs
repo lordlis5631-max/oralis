@@ -4,11 +4,10 @@ import {resolve,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {isolated,until} from './chromium.mjs';
 import {parseBackup} from '../js/results.js';
-import {extra,projectorNamesOnResume,workerUpgrade} from './acceptance-extra.mjs';
+import {extra,workerUpgrade} from './acceptance-extra.mjs';
 import {auditBrowser} from './audit-browser.mjs';
 import {audit102Browser} from './audit-102-browser.mjs';
 import {audit103Browser} from './audit-103-browser.mjs';
-import {literatureBrowser} from './literature-browser.mjs';
 
 const screenshots=resolve('docs/screenshots');
 const scenario=JSON.parse(await readFile('tests/fixtures/scenario_7a.json','utf8'));
@@ -497,16 +496,8 @@ async function layout(chrome,base,context) {
 
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
-  if (process.argv.includes('--literature')||process.argv.includes('--literature-ui')) {
-    await literatureBrowser(chrome,base,temp,screenshots,{uiOnly:process.argv.includes('--literature-ui')});
-    return;
-  }
   if (process.argv.includes('--audit-102')) {
     await audit102Browser(chrome,base,temp,screenshots);
-    return;
-  }
-  if (process.argv.includes('--projector-names')) {
-    await projectorNamesOnResume(chrome,base,screenshots);
     return;
   }
   if (process.argv.includes('--audit-103')) {
@@ -523,6 +514,5 @@ await isolated(async (chrome,base,temp)=>{
   await online.page.close();
   const offline=await cycle(chrome,await chrome.context(),base,temp,true);
   await offline.page.close();
-  await literatureBrowser(chrome,base,temp,screenshots);
 });
 

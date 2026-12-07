@@ -8,13 +8,9 @@ import {join,resolve} from 'node:path';
 import {browser,until} from './chromium.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
-import {parseBackup} from '../js/results.js';
 
 const version=JSON.parse(await readFile('package.json','utf8')).version;
-const previousReleases=[
-  {version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'},
-  {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true}
-];
+const previous={version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'};
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
   ['bank.html','Банк билетов'],['history.html','История проверочных'],
@@ -127,8 +123,8 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-async function seedPrevious(page,includeActive) {
-  return page.eval(async (includeActive)=>{
+async function seedPrevious(page) {
+  return page.eval(async ()=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
     const {createSession,transition}=await import('./js/session.js');
     const {loadBanks}=await import('./js/bank.js');
@@ -149,16 +145,15 @@ async function seedPrevious(page,includeActive) {
       }
       const closed=await save('Проверка обновления, завершённая',[{type:'begin'},{type:'grade',grade:5},{type:'grade',grade:4}]);
       const pending=await save('Проверка обновления, незавершённая',[{type:'begin'},{type:'grade',grade:3},{type:'unfinished'}]);
-      const active=includeActive?await save('Проверка обновления, в процессе',[{type:'begin'},{type:'grade',grade:5}]):null;
       localSet('welcome','seen');
       localSet('class',classRecord.id);
       localSet('keys-mode','detail');
-      return {closed,pending,active};
+      return {closed,pending};
     } finally {db.close();}
-  },includeActive??false);
+  });
 }
 
-async function verifyUpgrade(chrome,base,previous,publish) {
+async function verifyUpgrade(chrome,base,publish) {
   const context=await chrome.context();
   const old=await chrome.tab(context);
   let next;
@@ -166,18 +161,10 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     await old.goto(base);
     await until(()=>controlsPage(old),'SW версии '+previous.version);
     assert.equal(await clientVersion(old),'Oralis '+previous.version);
-    const ids=await seedPrevious(old,previous.active);
+    const ids=await seedPrevious(old);
     const prior=await readData(old);
-    assert.equal(prior.sessions.length,previous.active?3:2);
+    assert.equal(prior.sessions.length,2);
     assert.equal(prior.banks.length,1);
-    const oldCopy=await old.eval(async ()=>{
-      const {backup}=await import('./js/results.js');
-      const {openStorage,readAll}=await import('./js/storage.js');
-      const db=await openStorage();
-      try {return JSON.stringify(await backup(await readAll(db)));} finally {db.close();}
-    });
-    const {classes,sessions,banks}=await parseBackup(oldCopy);
-    assert.deepEqual({classes,sessions,banks},prior);
     const preferences=(page)=>page.eval(()=>['welcome','class','keys-mode'].map((name)=>localStorage.getItem('oralis-'+name)));
     const priorPrefs=await preferences(old);
     await old.goto(base);
@@ -216,26 +203,14 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     await contains(next,'Продолжить');
     assert.deepEqual(await readData(next),prior);
     assert.deepEqual(next.issues,[]);
-    if (ids.active) {
-      const expected=prior.sessions.find((session)=>session.id===ids.active);
-      await next.goto(base+'assessment.html?id='+ids.active);
-      await contains(next,'Восстановление проверочной');
-      const resumed=(await readData(next)).sessions.find((session)=>session.id===ids.active);
-      for (const field of ['results','bankKey','queue','usedTicketIds','currentAttemptId','settings']) {
-        assert.deepEqual(resumed[field],expected[field]);
-      }
-      await next.click('Продолжить ответ');
-      await until(()=>next.eval(()=>!!document.querySelector('.projector .ticket-number')),'билет действующей проверочной офлайн');
-    }
-    console.log('PASS AUD-13 L09: обновление '+previous.version+' → '+version+
-      ' сохранило IndexedDB, настройки, совместимость копии и продолжение проверочных офлайн'+(ids.active?', включая активный сеанс':''));
+    console.log('PASS AUD-13: обновление 1.0.2 → '+version+' на одном origin сохранило весь IndexedDB, локальные настройки и продолжение проверочной офлайн');
   } finally {
     await next?.close();
   }
 }
 
-async function previousBuild(temp,previous) {
-  const source=join(temp,'previous-'+previous.version),archive=source+'.tar';
+async function previousBuild(temp) {
+  const source=join(temp,'previous'),archive=join(temp,'previous.tar');
   await mkdir(source);
   execFileSync('git',['archive','--format=tar','--output='+archive,previous.revision]);
   execFileSync('tar',['-xf',archive,'-C',source]);
@@ -258,15 +233,12 @@ try {
   else {
     execFileSync(process.execPath,['tools/build.mjs'],{stdio:'inherit'});
     const current=resolve('dist');
-    let root=current;
+    let root=await previousBuild(temp);
     server=siteServer(()=>root);
     server.listen(0,'127.0.0.1');
     await once(server,'listening');
     const base='http://127.0.0.1:'+server.address().port+'/oralis/';
-    for (const previous of previousReleases) {
-      root=await previousBuild(temp,previous);
-      await verifyUpgrade(chrome,base,previous,()=>{root=current;});
-    }
+    await verifyUpgrade(chrome,base,()=>{root=current;});
     await verifySite(chrome,base);
   }
 } finally {

@@ -19,7 +19,7 @@ export const heading = (title,context,...actions) => h('div',{class:'page-headin
   h('div',{},context && h('p',{class:'context'},context),h('h1',{},title)),row(actions));
 export const field = (label,node) => h('label',{class:'field'},h('span',{},label),node);
 export const input = (value = '',props = {}) => h('input',{value,...props});
-export const select = (options, value, change, props={}) => h('select',{onchange:(e)=>change?.(e.target.value),...props},
+export const select = (options, value, change) => h('select',{onchange:(e)=>change?.(e.target.value)},
   options.map(([key,label]) => h('option',{value:key,selected:key===value},label)));
 export const check = (label,checked,change,props={}) => h('label',{class:'check'},
   h('input',{type:'checkbox',checked,onchange:(e)=>change(e.target.checked),...props}),label);

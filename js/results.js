@@ -2,7 +2,6 @@ import {causes,currentResult,isLive} from './session.js';
 import {sortNames} from './roster.js';
 import {labels} from './ui.js';
 import {combineBanks,sealBank} from './bank.js';
-import {chapterRange,sessionContext} from './bank-context.js';
 import {numberStudents,studentLabels} from './student-names.js';
 import {assertBackup,checkSession,indexed,natural,normalizeLegacySession,time,validRoster} from './session-validation.js';
 
@@ -60,12 +59,6 @@ export function rowsFor(s,bank,order='name',query='') {
         replacements:attempts.filter((a)=>a.status==='replaced').length};
     });
 }
-function bankExportFields(s,bank) {
-  const {subject,topic,work,chapters,version,reading,answer}=sessionContext(s,bank);
-  return [['Предмет',subject],['Тема банка',topic],['Произведение',work],['Главы',chapterRange(chapters)],
-    ['Версия банка',version],['Ознакомление, с',reading],['Лимит ответа, с',answer]];
-}
-
 export function tables(s,bank,order) {
   const rows=rowsFor(s,bank,order);
   const data=calculate(s);
@@ -73,7 +66,7 @@ export function tables(s,bank,order) {
     'Ведомость':[['ФИ','Отметка','Статус','Билет','Порядок вызова','Ответ, с','Замены','№ в классе'],
       ...rows.map((r)=>[r.student.fullName,r.result?.grade??null,labels[r.status],r.number??'',r.position??null,r.seconds,r.replacements,r.student.number])],
     'Сводка':[['Показатель','Значение'],
-      ['Класс',s.classSnapshot.name],['Тема',s.title],['Дата',s.date],...bankExportFields(s,bank),
+      ['Класс',s.classSnapshot.name],['Тема',s.title],['Дата',s.date],['Версия банка',bank.version],
       ['Присутствовали',data.present],['Оценены (знаменатель среднего и долей)',data.checked],['Отсутствовали',data.absent],
       ['Не оценены',data.ungraded],['Отложены',data.deferred],['Средняя отметка',data.mean],
       ['Доля 3–5',data.success],['Доля 4–5',data.quality],['Выдано',data.issued],['Замены',data.replaced],
@@ -94,14 +87,6 @@ export function csv(rows) {
     return '"'+value.replaceAll('"','""')+'"';
   }).join(';')).join('\r\n')+'\r\n';
 }
-export function resultsCsv(s,bank,[head,...students]) {
-  const metadata=bankExportFields(s,bank);
-  const fields=(row,columns)=>[...row.slice(0,-1),...columns,row.at(-1)];
-  const data=students.length?students:[Array(head.length).fill(null)];
-  return csv([fields(head,metadata.map(([label])=>label)),
-    ...data.map((row)=>fields(row,metadata.map(([,value])=>value)))]);
-}
-
 export function download(data,name,type) {
   const url=URL.createObjectURL(new Blob([data],{type}));
   const anchor=document.createElement('a');
@@ -116,11 +101,8 @@ const backupVersion=3;
 export async function backup(payload,format='oralis-backup') {
   const banks=combineBanks(await Promise.all(payload.banks.map((bank)=>sealBank(bank))));
   const byKey=new Map(banks.map((bank)=>[bank.key,bank]));
-  const sessions=payload.sessions.map((session)=>normalizeLegacySession(session,byKey.get(session.bankKey)));
-  const context=format==='oralis-session'&&sessions.length===1?
-    sessionContext(sessions[0],byKey.get(sessions[0].bankKey)):undefined;
-  return {format,version:backupVersion,exportedAt:new Date().toISOString(),classes:payload.classes,sessions,banks,
-    ...(context?{context}:{})};
+  return {format,version:backupVersion,exportedAt:new Date().toISOString(),classes:payload.classes,
+    sessions:payload.sessions.map((session)=>normalizeLegacySession(session,byKey.get(session.bankKey))),banks};
 }
 
 export async function parseBackup(text,knownBanks=[]) {

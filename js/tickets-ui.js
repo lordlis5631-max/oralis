@@ -1,7 +1,5 @@
 import {combineBanks,normalizeNumber,parsePublicBank,publicTicket} from './bank.js';
-import {bankContext,chapterLabel,contextCaption,literatureRubric,literatureSubject,standardZero} from './bank-context.js';
-import {bankPicker} from './bank-picker.js';
-import {h,btn,row,card,field,input,logo,muted,notice} from './ui.js';
+import {h,btn,row,card,field,input,select,logo,muted,notice} from './ui.js';
 import {localGet,localSet,saveBank} from './storage.js';
 import {appVersion} from './offline.js';
 
@@ -9,73 +7,42 @@ function promptText({prompt,request}) {
   return request?prompt+' — '+request:prompt;
 }
 
-export function ticketBody(ticket,literary=false) {
-  const {blocks}=publicTicket(ticket);
-  const common=literary&&blocks.length>1&&blocks.every((block)=>block.instruction===blocks[0].instruction)
-    ? blocks[0].instruction:null;
-  return h('article',{class:'ticket-body'+(literary?' literature-ticket':''),'aria-label':'Условия билета'},
-    common&&h('p',{class:'instruction ticket-instruction'},common),
-    blocks.map((block)=>h('section',{class:'ticket-block'},h('span',{class:'letter','aria-hidden':'true'},block.label),
-      h('div',{},h('h2',{},block.title),!common&&h('p',{class:'instruction'},block.instruction),
+export function ticketBody(ticket) {
+  return h('article',{class:'ticket-body','aria-label':'Условия билета'},publicTicket(ticket).blocks.map((block)=>
+    h('section',{class:'ticket-block'},h('span',{class:'letter','aria-hidden':'true'},block.label),
+      h('div',{},h('h2',{},block.title),h('p',{class:'instruction'},block.instruction),
         block.items.length===1 ? h('p',{class:'task-text'},promptText(block.items[0])) :
           h('ol',{class:'task-text'},block.items.map(({prompt,request})=>
             h('li',{},h('strong',{},prompt),request && ' — '+request)))))));
 }
 
-function keyItem(item,detailed,number) {
-  return h('div',{class:'key-item'},
-    detailed&&h('p',{class:'muted key-prompt'},promptText(item)),
-    h('p',{},number,h('strong',{},item.answer),
-      !item.answer.startsWith(item.sign)&&h('span',{class:'key-sign'},' · '+item.sign),
-      item.reason&&' — '+item.reason),
-    detailed&&item.details&&![item.answer,item.reason].includes(item.details)&&h('p',{class:'key-detail'},item.details),
-    detailed&&alternatives(item));
-}
-
-function alternatives(item) {
-  const variants=item.alternatives.filter((answer)=>answer!==item.answer);
-  return variants.length>0&&h('p',{class:'key-detail'},'Варианты ответа · '+variants.join('; '));
-}
-
-function literatureKeyItem(item,detailed,number) {
-  const rubric=literatureRubric(item.details);
-  if (!rubric) return keyItem(item,detailed,number);
-  const line=(points,label,text)=>h('p',{'data-points':points},h('strong',{class:'key-sign'},label),text&&' — '+text);
-  return h('div',{class:'key-item literature-key'},
-    detailed&&h('p',{class:'muted key-prompt'},promptText(item)),
-    h('p',{'data-points':'2'},number,h('span',{class:'key-sign'},'2 балла'), ' — ',h('strong',{},item.answer),
-      item.reason&&' · '+item.reason),
-    detailed&&rubric.full!==item.answer&&h('p',{class:'key-detail'},rubric.full),
-    rubric.partial?line('1','1 балл',rubric.partial):line('1','1 балл не предусмотрен',detailed&&rubric.explanation),
-    (detailed||rubric.zero!==standardZero)&&line('0','0 баллов',rubric.zero),
-    detailed&&alternatives(item));
-}
-
 export function keyBody(ticket,bank,mode='brief') {
   const detailed=mode==='detail';
-  const literary=bank.subject===literatureSubject;
   return h('article',{class:'key-card card','data-key-mode':mode},
-    h('div',{class:'key-heading'},h('h2',{class:'ticket-number'},'Билет '+ticket.number),h('span',{class:'pill'},'v'+bank.version),
-      h('p',{class:'muted key-bank-caption'},contextCaption(bankContext(bank,[ticket.topic])))),
+    h('div',{class:'key-heading'},h('h2',{class:'ticket-number'},'Билет '+ticket.number),h('span',{class:'pill'},'v'+bank.version)),
     ticket.blocks.map((block)=>h('section',{class:'key-block'},h('h3',{},block.label+'. '+block.title),block.items.map((item,index)=>{
-      const number=block.items.length>1?(index+1)+'. ':'';
-      return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number);
+      const alternatives=item.alternatives.filter((answer)=>answer!==item.answer);
+      return h('div',{class:'key-item'},
+        detailed&&h('p',{class:'muted key-prompt'},promptText(item)),
+        h('p',{},block.items.length>1 ? (index+1)+'. ' : '',h('strong',{},item.answer),
+          !item.answer.startsWith(item.sign)&&h('span',{class:'key-sign'},' · '+item.sign),
+          item.reason&&' — '+item.reason),
+        detailed&&item.details&&![item.answer,item.reason].includes(item.details)&&h('p',{class:'key-detail'},item.details),
+        detailed&&alternatives.length>0&&h('p',{class:'key-detail'},'Варианты ответа · '+alternatives.join('; ')));
     }))),
     h('details',{class:'rubric'},h('summary',{},'Памятка оценивания 2–5'),
       Object.entries(bank.grading).map(([grade,text])=>h('p',{},h('strong',{},grade+' — '),text))));
 }
 
 export function lookup(banks,mobile,offline,db) {
+  let bank=banks.find((b)=>b.key===localGet('key-bank')) ?? banks[0];
   let mode=!mobile||localGet('keys-mode')==='detail'?'detail':'brief';
   let importing=false;
   const output=h('div',{class:'stack','aria-live':'polite'});
   const meta=h('p',{class:'muted'});
-  const bankCaption=h('span',{class:'bank-disclosure-caption'});
-  const picker=bankPicker(banks,{selectedKey:localGet('key-bank'),change:({bank})=>{
-    if (bank) localSet('key-bank',bank.key);
-    render();
-  }});
   const number=input('',{inputmode:'numeric',id:'ticket-lookup',autocomplete:'off',placeholder:'Например, 047'});
+  const filter=select([['','Все темы'],...[...new Set(banks.flatMap((b)=>b.topics))].map((t)=>[t,t])],'',render);
+  const versions=select([],bank?.key,selectBank);
   const clear=btn('Очистить',()=>{number.value='';render();number.focus();});
   const prev=btn('Назад',()=>move(-1));
   const next=btn('Далее',()=>move(1));
@@ -83,13 +50,21 @@ export function lookup(banks,mobile,offline,db) {
     btn(label,()=>{mode=value;localSet('keys-mode',mode);render();},'',{'data-mode':value,'aria-pressed':String(value===mode)}));
   const importNotice=h('div',{'aria-live':'polite'});
   const file=input('',{type:'file',accept:'.json,application/json',onchange:importBank});
+  function refreshVersions() {
+    versions.replaceChildren(...banks.map((b)=>h('option',{value:b.key,selected:b.key===bank?.key},
+      b.topics.join(', ')+(b.grade?' · '+b.grade+' класс':'')+' · v'+b.version)));
+  }
+  function selectBank(key) {
+    bank=banks.find((b)=>b.key===key);
+    localSet('key-bank',key);
+    render();
+  }
   function availableTickets() {
-    const {bank,topicFilter}=picker.current;
-    return bank?.tickets.filter((ticket)=>!topicFilter||ticket.topic===topicFilter)??[];
+    return bank?.tickets.filter((t)=>mobile||!filter.value||t.topic===filter.value)??[];
   }
   function move(delta) {
     const available=availableTickets();
-    const index=available.findIndex((ticket)=>ticket.number===normalizeNumber(number.value));
+    const index=available.findIndex((t)=>t.number===normalizeNumber(number.value));
     const ticket=available[index+delta];
     if (ticket) {number.value=ticket.number;render();}
   }
@@ -105,47 +80,46 @@ export function lookup(banks,mobile,offline,db) {
       const combined=combineBanks(banks,[imported]);
       if (db) await saveBank(db,imported);
       banks=combined;
-      picker.openBank(banks,imported);
+      selectBank(imported.key);
+      refreshVersions();
       importNotice.replaceChildren(notice(db?'Версия банка доступна на этом устройстве.':'Версия банка доступна до закрытия страницы.','success'));
     } catch (e) {importNotice.replaceChildren(notice(e.message,'danger'));}
     finally {importing=false;file.value='';file.disabled=false;}
   }
   function render() {
-    const {bank,topics}=picker.current;
     output.replaceChildren();
     for (const button of modeButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
     const available=availableTickets();
-    const index=available.findIndex((ticket)=>ticket.number===normalizeNumber(number.value));
+    const index=available.findIndex((t)=>t.number===normalizeNumber(number.value));
     prev.disabled=index<1;
     next.disabled=index===available.length-1||!available.length;
     clear.disabled=!number.value;
-    number.disabled=!bank;
     number.setAttribute('aria-invalid',String(!!number.value&&index<0));
-    meta.hidden=!bank;
-    if (!bank) {bankCaption.textContent='Выбрать банк';return;}
-    const context=bankContext(bank,topics);
-    bankCaption.replaceChildren(h('span',{},context.subject+' · '+(context.work||context.topic)),
-      h('span',{},(context.chapters.length?chapterLabel(context.chapters)+' · ':'')+'v'+bank.version));
-    meta.textContent=contextCaption(context)+' · v'+bank.version+' · Билетов: '+available.length;
+    if (!bank) {
+      output.append(notice('Нет доступных банков. Проверьте подключение или откройте файл банка.','danger'));
+      return;
+    }
+    meta.textContent=bank.subject+' · '+bank.tickets.length+' билетов · v'+bank.version;
     if (index>=0) {
       if (!mobile) {
         const keys=h('details',{class:'card'},h('summary',{},'Показать ключ'),keyBody(available[index],bank,'detail'));
-        output.append(ticketBody(available[index],bank.subject===literatureSubject),keys);
+        output.append(ticketBody(available[index]),keys);
       } else output.append(keyBody(available[index],bank,mode));
     } else if (number.value) output.append(notice('Номер не найден. Введите номер билета из выбранного банка.','danger'));
-    else if (!mobile) output.append(card(h('h2',{},'Билеты'),h('div',{class:'catalog-numbers'},available.map((ticket)=>
-      btn(ticket.number,()=>{number.value=ticket.number;render();number.focus();},'quiet')))));
-    else output.append(card(h('h2',{},'Поиск по номеру'),muted('Введите номер с экрана проверочной и сверьте произведение и версию банка.')));
+    else if (!mobile) output.append(card(h('h2',{},'Билеты'),h('div',{class:'catalog-numbers'},available.map((t)=>
+      btn(t.number,()=>{number.value=t.number;render();number.focus();},'quiet')))));
+    else output.append(card(h('h2',{},'Поиск по номеру'),muted('Введите номер с экрана проверочной и сверьте версию банка.')));
   }
   number.addEventListener('input',render);
+  refreshVersions();
   render();
-  const bankControls=mobile?h('details',{class:'bank-disclosure',open:picker.current.bank?null:''},
-    h('summary',{},bankCaption),picker.node):picker.node;
   return [mobile&&h('header',{class:'key-top'},logo(),offline),
     h('div',{class:mobile?'key-main stack':'stack'},
       mobile?h('div',{class:'row between'},h('h1',{},'Ключи к билетам'),
         h('small',{class:'muted','data-app-version':appVersion},'Oralis '+appVersion)):h('h1',{},'Банк билетов'),
-      h('section',{class:mobile?'card key-search':'card'},bankControls,!mobile&&meta,
+      h('section',{class:mobile?'card key-search':'card'},field('Тема и версия банка',versions),!mobile&&meta,
+        !mobile&&muted('Редакция для учителя. Равноценность билетов проверяется во время школьной апробации.'),
+        !mobile&&field('Тема',filter),
         mobile?h('div',{class:'key-input-row'},field('Номер билета',number),clear):field('Номер билета',number),
         mobile?h('div',{class:'key-toolbar'},row(prev,next),h('div',{class:'row key-modes',role:'group','aria-label':'Режим ключей'},modeButtons)):row(prev,next,clear)),
       output,
