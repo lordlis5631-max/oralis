@@ -198,6 +198,85 @@ async function timer(chrome,base,temp) {
   console.log('PASS D01 D02 D03 D04 V06: 10 с, замороженная вкладка, мышь, стабильная ширина, истечение без отметки');
 }
 
+export async function projectorNamesOnResume(chrome,base,screenshots) {
+  const page=await chrome.tab(await chrome.context());
+  try {
+    await page.size(1366,768);
+    await page.goto(base+'classes.html');
+    await page.eval(async ()=>{
+      const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+      const db=await openStorage();
+      try {
+        const roster=await getOne(db,'classes','class-0');
+        await saveClass(db,{...roster,students:[{id:'resume-pupil',fullName:'Фикстуров Алексей Петрович',
+          displayName:'Алексей',active:true}]},roster.revision);
+      } finally {db.close();}
+    });
+    const checkName=async (name)=>until(()=>page.eval((name)=>
+      document.querySelector('.projector-name')?.textContent==='Отвечает: '+name,name),'имя на проекторе: '+name);
+    for (const [mode,name] of [['short','Алексей'],['number','Ученик № 1'],['full','Фикстуров Алексей Петрович']]) {
+      await page.goto(base+'assessment.html');
+      const select='label.field:has(option[value="full"]) select';
+      assert.equal(await page.eval((selector)=>document.querySelector(selector).value,select),'number');
+      await page.value(select,mode);
+      await page.click('Начать проверочную');
+      await contains(page,'Вызвать первого ученика');
+      await page.click('Вызвать первого ученика');
+      await checkName(name);
+      const id=await page.eval(()=>new URLSearchParams(location.search).get('id'));
+      const stored=async ()=>(await read(page)).sessions.find((session)=>session.id===id);
+      const before=await stored();
+      assert.equal(before.settings.nameMode,mode);
+      await page.key(' ','Space');
+      await contains(page,'Проверочная приостановлена');
+      assert.equal(await page.eval(()=>document.querySelector('.projector-name')?.textContent),undefined);
+      await page.key(' ','Space');
+      await checkName(name);
+      if (mode!=='full') {
+        await wait(450);
+        await page.key('5','Digit5');
+        await contains(page,'Проверочная завершена');
+        continue;
+      }
+
+      await page.goto(base+'assessment.html?id='+id);
+      await contains(page,'Восстановление проверочной');
+      await page.click('Продолжить ответ');
+      await checkName(name);
+      await page.key('Escape');
+      await contains(page,'Отключите или погасите проектор');
+      await page.click('Открыть меню учителя');
+      await page.click('Сохранить и закончить урок');
+      await contains(page,'Проверочная сохранена');
+      const pending=await stored();
+      assert.equal(pending.settings.nameMode,'full');
+      const count=(await read(page)).sessions.length;
+      await page.goto(base+'assessment.html');
+      await contains(page,'Незавершённые проверочные');
+      await contains(page,'На проекторе — Полное ФИ');
+      const classSelect='select:has(option[value="class-0"])';
+      await page.value(classSelect,'class-1');
+      assert.equal(await page.eval(()=>document.body.innerText.includes('Незавершённые проверочные')),false);
+      await page.value(classSelect,'class-0');
+      await contains(page,'На проекторе — Полное ФИ');
+      assert.equal(await page.eval((selector)=>document.querySelector(selector).value,select),'number');
+      if (screenshots) await page.screenshot(join(screenshots,'32-resume-saved-name-mode.png'));
+      await page.click('Продолжить проверочную');
+      await contains(page,'Восстановление проверочной');
+      await page.click('Продолжить ответ');
+      await checkName(name);
+      const after=await stored();
+      assert.equal(after.state,'active');
+      assert.equal(after.settings.nameMode,'full');
+      assert.equal(after.currentAttemptId,before.currentAttemptId);
+      assert.deepEqual(after.usedTicketIds,before.usedTicketIds);
+      assert.equal((await read(page)).sessions.length,count);
+    }
+    assert.deepEqual(page.issues,[]);
+  } finally {await page.close();}
+  console.log('PASS D03 E01: режим имени сохраняется при паузе, восстановлении и продолжении незавершённой проверочной из настройки');
+}
+
 async function catalogsAndZoom(chrome,base) {
   const page=await chrome.tab(await chrome.context());
   await page.goto(base+'classes.html');
@@ -399,6 +478,7 @@ export async function extra(chrome,base,temp,online,context,screenshots) {
   await accessibility(chrome,base);
   await allRosters(chrome,base,screenshots);
   await timer(chrome,base,temp);
+  await projectorNamesOnResume(chrome,base,screenshots);
   await persistentRestart(base,temp);
 }
 export {workerUpgrade};

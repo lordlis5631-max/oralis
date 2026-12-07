@@ -1,5 +1,5 @@
 import {numberStudents,studentLabels} from './student-names.js';
-import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,today} from './ui.js';
+import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,formatDate,today} from './ui.js';
 import {matchingBanks,verifiedTiming} from './bank.js';
 import {estimate,isLive,selection,createSession} from './session.js';
 import {localGet,localSet,saveSession} from './storage.js';
@@ -12,12 +12,17 @@ export function keyboardHelp() {
 }
 const metric=(title,value,detail)=>h('div',{class:'metric'},h('span',{},title),h('strong',{},value),detail&&h('small',{},detail));
 const mins=(value)=>new Intl.NumberFormat('ru',{maximumFractionDigits:1}).format(value)+' мин';
+const nameModes=[['number','Номер ученика'],['short','Краткое имя'],['full','Полное ФИ']];
+const projectorMode=(session)=>nameModes.find(([value])=>value===session.settings.nameMode)?.[1]??'Режим не задан';
+const resumeLink=(session,label='Продолжить')=>link(label,'./assessment.html?id='+encodeURIComponent(session.id),'primary');
 
 export function setupPage(db,data,banks,loadError) {
   const active=data.sessions.find(isLive);
   if (active) return [heading('Новая проверочная','Проведение'),card(h('h2',{},'Есть активная проверочная'),
+    h('p',{},active.classSnapshot.name+' · '+active.title+' · '+projectorMode(active)),
     muted('Продолжите её или сохраните как незавершённую через меню учителя.'),
-    row(link('Продолжить','./assessment.html?id='+encodeURIComponent(active.id),'primary'),link('На главную','./index.html')))];
+    row(resumeLink(active),link('На главную','./index.html')))];
+  const unfinished=data.sessions.filter((session)=>session.state==='unfinished').sort((a,b)=>b.updatedAt-a.updatedAt);
   const classes=data.classes.filter((c)=>!c.archived);
   let roster=classes.find((c)=>c.id===localGet('class'))??classes[0];
   const choices=[...new Set(banks.flatMap((b)=>b.topics))];
@@ -27,6 +32,7 @@ export function setupPage(db,data,banks,loadError) {
   let saving=false;
   const error=h('div');
   const attendance=h('div',{class:'list attendance-list'});
+  const continuation=h('div');
   const bankField=h('div',{class:'stack'});
   const overview=h('div',{class:'setup-metrics'});
   const selected=h('strong',{class:'numeric'});
@@ -35,7 +41,7 @@ export function setupPage(db,data,banks,loadError) {
   const reading=input(bank?.reading??10,{type:'number',min:0,max:60,step:1,required:true});
   const answer=input(bank?.answer??80,{type:'number',min:10,max:300,step:1,required:true});
   const mean=input('70',{type:'number',min:10,max:360,step:1});
-  const nameMode=select([['number','Номер ученика'],['short','Краткое имя'],['full','Полное ФИ']],'number');
+  const nameMode=select(nameModes,'number');
   const start=btn('Начать проверочную',startSession,'primary');
   function settings() {
     return {reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
@@ -43,7 +49,15 @@ export function setupPage(db,data,banks,loadError) {
   function attendanceRows(reset=false) {
     const students=numberStudents(roster?.students??[]).filter((p)=>p.active);
     const names=studentLabels(students,'full',{includeShortMatches:true});
-    if (reset) present=new Set(students.map((p)=>p.id));
+    if (reset) {
+      present=new Set(students.map((p)=>p.id));
+      const saved=unfinished.filter((session)=>session.classId===roster?.id);
+      continuation.replaceChildren(...(saved.length?[card(h('h2',{},'Незавершённые проверочные'),
+        h('div',{class:'list'},saved.map((session)=>row(h('div',{},h('strong',{},session.title),
+          muted(formatDate(session.date)+' · На проекторе — '+projectorMode(session))),
+          resumeLink(session,'Продолжить проверочную')))))]:[]));
+      continuation.hidden=!saved.length;
+    }
     attendance.replaceChildren(...(students.length?students.map((p)=>check(names.get(p.id),present.has(p.id),(value)=>{
       if (value) present.add(p.id);else present.delete(p.id);
       update();
@@ -107,7 +121,7 @@ export function setupPage(db,data,banks,loadError) {
   for (const element of [date,title,reading,answer,mean]) element.addEventListener('input',update);
   attendanceRows(true);
   listBanks();
-  return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,
+  return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,continuation,
     h('div',{class:'split'},h('div',{class:'stack'},
       card(h('h2',{},'Класс и посещаемость'),h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{

@@ -4,7 +4,7 @@ import {resolve,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {isolated,until} from './chromium.mjs';
 import {parseBackup} from '../js/results.js';
-import {extra,workerUpgrade} from './acceptance-extra.mjs';
+import {extra,projectorNamesOnResume,workerUpgrade} from './acceptance-extra.mjs';
 import {auditBrowser} from './audit-browser.mjs';
 import {audit102Browser} from './audit-102-browser.mjs';
 import {audit103Browser} from './audit-103-browser.mjs';
@@ -498,6 +498,10 @@ await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   if (process.argv.includes('--audit-102')) {
     await audit102Browser(chrome,base,temp,screenshots);
+    return;
+  }
+  if (process.argv.includes('--projector-names')) {
+    await projectorNamesOnResume(chrome,base,screenshots);
     return;
   }
   if (process.argv.includes('--audit-103')) {
