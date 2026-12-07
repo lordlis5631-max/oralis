@@ -17,7 +17,7 @@ const title=document.title;
 listenForLocalReset(()=>location.reload());
 
 function footer() {
-  return h('footer',{class:'footer'},h('span',{},'Oralis '+appVersion),badge,h('a',{href:'./backup.html'},'Резервное копирование'));
+  return h('footer',{class:'footer'},h('span',{'data-app-version':appVersion},'Oralis '+appVersion),badge,h('a',{href:'./backup.html'},'Резервное копирование'));
 }
 function dashboard(data) {
   const unfinished=data.sessions.filter(canContinue).sort((a,b)=>Number(isLive(b))-Number(isLive(a))||b.updatedAt-a.updatedAt);

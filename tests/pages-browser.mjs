@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {browser,until} from './chromium.mjs';
+import {siteServer} from '../tools/serve.mjs';
+import {files} from '../tools/runtime-files.mjs';
+
+const version=JSON.parse(await readFile('package.json','utf8')).version;
+const previous={version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'};
+const pages=[
+  ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
+  ['bank.html','Банк билетов'],['history.html','История проверочных'],
+  ['backup.html','Резервное копирование'],['keys.html','Ключи к билетам']
+];
+const offline={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
+const evidence=process.env.ORALIS_PAGES_EVIDENCE;
+const runtimePaths=await files();
+const readData=(page)=>page.eval(async ()=>{
+  const {openStorage,readAll}=await import('./js/storage.js');
+  const db=await openStorage();
+  try {return await readAll(db);} finally {db.close();}
+});
+const clientVersion=(page)=>page.eval(()=>document.querySelector('[data-app-version],.footer>span')?.textContent);
+const controlsPage=(page)=>page.eval(()=>!!navigator.serviceWorker.controller);
+const contains=(page,value)=>until(()=>page.eval((value)=>document.body.innerText.includes(value),value),value);
+async function screenshot(page,name) {
+  if (evidence) await page.screenshot(join(evidence,name+'.png'));
+}
+
+async function verifyPage(page,base,path,title) {
+  await page.goto(base+path);
+  assert.equal(await page.eval(()=>document.querySelector('#app h1').textContent),title);
+  assert.equal(await clientVersion(page),'Oralis '+version);
+  const links=await page.eval(()=>[...document.querySelectorAll('a[href]')].map((link)=>link.href));
+  assert.ok(links.length);
+  assert.ok(links.every((link)=>link.startsWith(base)),links.join('\n'));
+}
+
+async function verifyCatalog(page) {
+  const localCatalog=JSON.parse(await readFile('data/catalog.json','utf8'));
+  const published=await page.eval(async ()=>{
+    const response=await fetch('./data/catalog.json');
+    if (!response.ok) throw new Error('HTTP '+response.status+' for catalog');
+    const catalog=await response.json();
+    const hashes=await Promise.all(catalog.map(async (bank)=>{
+      const r=await fetch(bank.path);
+      if (!r.ok) throw new Error('HTTP '+r.status+' for '+bank.path);
+      const hash=await crypto.subtle.digest('SHA-256',await r.arrayBuffer());
+      return [...new Uint8Array(hash)].map((byte)=>byte.toString(16).padStart(2,'0')).join('');
+    }));
+    return {catalog,hashes};
+  });
+  assert.deepEqual(published.catalog,localCatalog);
+  const expected=await Promise.all(localCatalog.map(async (bank)=>
+    createHash('sha256').update(await readFile(bank.path)).digest('hex')));
+  assert.deepEqual(published.hashes,expected);
+}
+
+async function verifyKeys(page,base) {
+  await page.size(390,844,true);
+  await verifyPage(page,base,'keys.html','Ключи к билетам');
+  assert.equal(await page.eval(()=>document.querySelector('#ticket-lookup').inputMode),'numeric');
+  await page.value('#ticket-lookup','051');
+  await contains(page,'Билет 051');
+  assert.ok(await page.eval(()=>document.querySelector('.key-card[data-key-mode="brief"]')));
+  await page.click('Подробно');
+  assert.ok(await page.eval(()=>document.querySelector('.key-card[data-key-mode="detail"] .key-prompt')));
+  assert.ok(await page.eval(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.click('Кратко');
+}
+
+async function verifySite(chrome,base) {
+  const live=await fetch(base,{cache:'no-store'});
+  assert.equal(live.status,200);
+  assert.ok(live.headers.get('content-type').includes('text/html'));
+  const worker=await fetch(base+'sw.js',{cache:'no-store'});
+  assert.equal(worker.status,200);
+  assert.match(worker.headers.get('content-type'),/javascript/);
+  const release=(await worker.text()).match(/^const RELEASE = "([a-f0-9]{20})";/);
+  assert.ok(release,'В ответе сервера отсутствует версия кэша.');
+
+  const page=await chrome.tab(await chrome.context());
+  try {
+    await page.size(1366,768);
+    await verifyPage(page,base,...pages[0]);
+    await until(()=>controlsPage(page),'первичная активация Service Worker');
+    await contains(page,'Готово офлайн');
+    const clean=await readData(page);
+    assert.deepEqual(clean.sessions,[]);
+    assert.deepEqual(clean.banks,[]);
+    assert.ok(clean.classes.every((group)=>group.students.length===0));
+    await screenshot(page,'pages-home');
+
+    const workerState=await page.eval(async ()=>{
+      const reg=await navigator.serviceWorker.getRegistration();
+      const names=(await caches.keys()).filter((name)=>name.startsWith('oralis-static:'+reg.scope+':'));
+      const cache=await caches.open(names[0]);
+      const requests=await cache.keys();
+      return {scope:reg.scope,script:reg.active.scriptURL,names,requests:requests.map((request)=>request.url).sort()};
+    });
+    assert.equal(workerState.scope,base);
+    assert.equal(workerState.script,base+'sw.js');
+    assert.deepEqual(workerState.names,['oralis-static:'+base+':'+release[1]]);
+    assert.deepEqual(workerState.requests,runtimePaths.map((file)=>base+file).sort());
+
+    for (const [path,title] of pages.slice(1,-1)) await verifyPage(page,base,path,title);
+    await verifyCatalog(page);
+    await verifyKeys(page,base);
+    await page.call('Network.emulateNetworkConditions',offline);
+    for (const [path,title] of pages.slice(0,-1)) await verifyPage(page,base,path,title);
+    await verifyCatalog(page);
+    await verifyKeys(page,base);
+    await contains(page,'Офлайн · готово');
+    assert.equal(await page.eval(()=>navigator.onLine),false);
+    await screenshot(page,'pages-mobile-keys-offline');
+    assert.deepEqual(page.issues,[]);
+    assert.ok(page.requests.filter((request)=>/^https?:/.test(request.url)).every((request)=>request.url.startsWith(base)));
+    console.log('PASS AUD-13: 7 страниц под /oralis/ онлайн и офлайн, версия '+version+', область SW, SHA-256 банка и мобильные ключи');
+  } finally {await page.close();}
+}
+
+async function seedPrevious(page) {
+  return page.eval(async ()=>{
+    const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
+    const {createSession,transition}=await import('./js/session.js');
+    const {loadBanks}=await import('./js/bank.js');
+    const [bank]=await loadBanks();
+    const db=await openStorage();
+    try {
+      const current=await getOne(db,'classes','class-0');
+      const classRecord=await saveClass(db,{...current,students:[
+        {id:'audit13-1',fullName:'Фикстуров Первый',displayName:'Первый',active:true},
+        {id:'audit13-2',fullName:'Фикстуров Второй',displayName:'Второй',active:true}
+      ]},current.revision);
+      async function save(title,commands) {
+        let session=createSession(classRecord,bank,{title,date:'2026-12-07',present:classRecord.students.map((s)=>s.id),
+          topics:bank.topics,settings:{reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
+        for (const command of commands) session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
+        await saveSession(db,session,undefined,bank);
+        return session.id;
+      }
+      const closed=await save('Проверка обновления, завершённая',[{type:'begin'},{type:'grade',grade:5},{type:'grade',grade:4}]);
+      const pending=await save('Проверка обновления, незавершённая',[{type:'begin'},{type:'grade',grade:3},{type:'unfinished'}]);
+      localSet('welcome','seen');
+      localSet('class',classRecord.id);
+      localSet('keys-mode','detail');
+      return {closed,pending};
+    } finally {db.close();}
+  });
+}
+
+async function verifyUpgrade(chrome,base,publish) {
+  const context=await chrome.context();
+  const old=await chrome.tab(context);
+  let next;
+  try {
+    await old.goto(base);
+    await until(()=>controlsPage(old),'SW версии '+previous.version);
+    assert.equal(await clientVersion(old),'Oralis '+previous.version);
+    const ids=await seedPrevious(old);
+    const prior=await readData(old);
+    assert.equal(prior.sessions.length,2);
+    assert.equal(prior.banks.length,1);
+    const preferences=(page)=>page.eval(()=>['welcome','class','keys-mode'].map((name)=>localStorage.getItem('oralis-'+name)));
+    const priorPrefs=await preferences(old);
+    await old.goto(base);
+    await contains(old,'Проверка обновления, незавершённая');
+    const priorCache=await old.eval(()=>caches.keys());
+    assert.equal(priorCache.length,1);
+
+    publish();
+    await old.eval(async ()=>{await (await navigator.serviceWorker.getRegistration()).update();});
+    await until(()=>old.eval(async ()=>!!(await navigator.serviceWorker.getRegistration()).waiting),'новая версия ожидает закрытия старой вкладки');
+    assert.equal(await clientVersion(old),'Oralis '+previous.version);
+    assert.deepEqual(await readData(old),prior);
+    await old.close();
+
+    await until(async ()=>{
+      const probe=await chrome.tab(context);
+      try {
+        await probe.goto(base);
+        if (await clientVersion(probe)==='Oralis '+version) {next=probe;return true;}
+      } finally {if (probe!==next) await probe.close();}
+      return false;
+    },'активация версии '+version,15000);
+    await until(()=>controlsPage(next),'контроллер новой версии');
+    await contains(next,'Проверка обновления, незавершённая');
+    await next.goto(base+'history.html?id='+ids.closed);
+    await contains(next,'Проверка обновления, завершённая');
+    assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
+    assert.deepEqual(await readData(next),prior);
+    assert.deepEqual(await preferences(next),priorPrefs);
+    assert.deepEqual(priorPrefs,['seen','class-0','detail']);
+    const activeCache=await next.eval(()=>caches.keys());
+    assert.equal(activeCache.length,1);
+    assert.notEqual(activeCache[0],priorCache[0]);
+    await next.call('Network.emulateNetworkConditions',offline);
+    await next.goto(base+'assessment.html?id='+ids.pending);
+    await contains(next,'Продолжить');
+    assert.deepEqual(await readData(next),prior);
+    assert.deepEqual(next.issues,[]);
+    console.log('PASS AUD-13: обновление 1.0.2 → '+version+' на одном origin сохранило весь IndexedDB, локальные настройки и продолжение проверочной офлайн');
+  } finally {
+    await next?.close();
+  }
+}
+
+async function previousBuild(temp) {
+  const source=join(temp,'previous'),archive=join(temp,'previous.tar');
+  await mkdir(source);
+  execFileSync('git',['archive','--format=tar','--output='+archive,previous.revision]);
+  execFileSync('tar',['-xf',archive,'-C',source]);
+  execFileSync(process.execPath,['tools/build.mjs'],{cwd:source,stdio:'inherit'});
+  return join(source,'dist');
+}
+
+const [mode,rawUrl]=process.argv.slice(2);
+if (mode!==undefined && (mode!=='--url'||!rawUrl)) throw new Error('Использование: node tests/pages-browser.mjs [--url https://HOST/oralis/]');
+const url=rawUrl?new URL(rawUrl):null;
+if (url&&(url.protocol!=='https:'||url.pathname!=='/oralis/'||url.search||url.hash||url.username||url.password)) {
+  throw new Error('Укажите HTTPS-адрес GitHub Pages с путём /oralis/.');
+}
+const temp=await mkdtemp(join(tmpdir(),'oralis-pages-'));
+let chrome,server;
+try {
+  chrome=await browser(join(temp,'profile'));
+  console.log((await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
+  if (url) await verifySite(chrome,url.href);
+  else {
+    execFileSync(process.execPath,['tools/build.mjs'],{stdio:'inherit'});
+    const current=resolve('dist');
+    let root=await previousBuild(temp);
+    server=siteServer(()=>root);
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const base='http://127.0.0.1:'+server.address().port+'/oralis/';
+    await verifyUpgrade(chrome,base,()=>{root=current;});
+    await verifySite(chrome,base);
+  }
+} finally {
+  await chrome?.stop();
+  if (server) await new Promise((done)=>server.close(done));
+  await rm(temp,{recursive:true,force:true,maxRetries:4,retryDelay:200});
+}

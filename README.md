@@ -71,20 +71,13 @@ Oralis 1.0.3 экспортирует JSON версии 3 с отдельным 
 ```powershell
 node --test tests/*.test.mjs
 node tests/browser.mjs
+node tests/pages-browser.mjs
 node tools/build.mjs
 ```
 
-Браузерный сценарий открывает локальный сервер, запускает установленный Chromium во временном профиле и сохраняет снимки в `docs/screenshots/`. Если Chrome установлен по другому пути, задайте `ORALIS_CHROME` абсолютным путём к исполняемому файлу. Для проверки офлайн сервер доступен на случайном loopback-порте. Синтетические списки находятся в `tests/fixtures/` и не входят в `dist/`.
+Браузерные сценарии запускают установленный Chromium во временных профилях. Если Chrome установлен по другому пути, задайте `ORALIS_CHROME` абсолютным путём к исполняемому файлу. `tests/browser.mjs` сохраняет снимки в `docs/screenshots/`. `tests/pages-browser.mjs` проверяет все семь страниц по сети и офлайн и собирает версию 1.0.2 из истории Git для проверки обновления. Из аудиторского архива для этого сценария сначала клонируйте `Oralis.bundle`. Синтетические списки находятся в `tests/fixtures/` и отсутствуют в публикуемой сборке.
 
-Создайте отдельный пустой репозиторий `oralis` на GitHub. Для первого выпуска замените `OWNER` своим именем владельца и запустите команды из корня Oralis.
+[Репозиторий Oralis](https://github.com/lordlis5631-max/oralis) использует GitHub Actions как источник GitHub Pages. При изменении основной ветки [workflow](.github/workflows/pages.yml) запускает тесты, собирает сайт, публикует только `dist/` и открывает опубликованную версию в Chromium. Pull request запускает сборку и тесты. Подробности приёмки и школьных проверок собраны в [отчёте о выпуске 1.0.3](docs/IMPLEMENTATION_REPORT.md).
 
-```powershell
-node tools/build.mjs
-git init -b gh-pages dist
-git -C dist add --all
-git -C dist commit -m "Publish Oralis static site"
-git -C dist push https://github.com/OWNER/oralis.git gh-pages
-```
-
-В Settings → Pages выберите Deploy from a branch → gh-pages → / (root). После публикации откройте страницу нового репозитория по HTTPS и проверьте главную, мобильные ключи и индикатор готовности офлайн. Для обновления выполните сборку, повторите `add`, `commit` и `push` в той же папке `dist/`. Подробности тестов и школьных проверок — в [отчёте о выпуске 1.0.3](docs/IMPLEMENTATION_REPORT.md).
+В браузере дождитесь индикатора «Готово офлайн». При обновлении завершите или сохраните текущую проверочную и закройте все открытые вкладки Oralis. При повторном открытии проверьте номер версии. Локальный адрес и адрес GitHub Pages используют разное хранилище браузера. Чтобы перенести данные на другой адрес, скачайте резервную копию JSON и импортируйте её на новом адресе. [Главная](https://lordlis5631-max.github.io/oralis/) · [Мобильные ключи](https://lordlis5631-max.github.io/oralis/keys.html)
 

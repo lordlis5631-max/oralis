@@ -1,6 +1,7 @@
 import {combineBanks,normalizeNumber,parsePublicBank,publicTicket} from './bank.js';
 import {h,btn,row,card,field,input,select,logo,muted,notice} from './ui.js';
 import {localGet,localSet,saveBank} from './storage.js';
+import {appVersion} from './offline.js';
 
 function promptText({prompt,request}) {
   return request?prompt+' — '+request:prompt;
@@ -114,7 +115,8 @@ export function lookup(banks,mobile,offline,db) {
   render();
   return [mobile&&h('header',{class:'key-top'},logo(),offline),
     h('div',{class:mobile?'key-main stack':'stack'},
-      h('h1',{},mobile?'Ключи к билетам':'Банк билетов'),
+      mobile?h('div',{class:'row between'},h('h1',{},'Ключи к билетам'),
+        h('small',{class:'muted','data-app-version':appVersion},'Oralis '+appVersion)):h('h1',{},'Банк билетов'),
       h('section',{class:mobile?'card key-search':'card'},field('Тема и версия банка',versions),!mobile&&meta,
         !mobile&&muted('Редакция для учителя. Равноценность билетов проверяется во время школьной апробации.'),
         !mobile&&field('Тема',filter),
