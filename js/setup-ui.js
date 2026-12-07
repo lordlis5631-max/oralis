@@ -1,6 +1,8 @@
 import {numberStudents,studentLabels} from './student-names.js';
 import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,formatDate,today} from './ui.js';
-import {matchingBanks,verifiedTiming} from './bank.js';
+import {verifiedTiming} from './bank.js';
+import {bankContext,contextCaption,literatureSubject} from './bank-context.js';
+import {bankPicker} from './bank-picker.js';
 import {estimate,isLive,selection,createSession} from './session.js';
 import {localGet,localSet,saveSession} from './storage.js';
 
@@ -25,22 +27,23 @@ export function setupPage(db,data,banks,loadError) {
   const unfinished=data.sessions.filter((session)=>session.state==='unfinished').sort((a,b)=>b.updatedAt-a.updatedAt);
   const classes=data.classes.filter((c)=>!c.archived);
   let roster=classes.find((c)=>c.id===localGet('class'))??classes[0];
-  const choices=[...new Set(banks.flatMap((b)=>b.topics))];
-  const topics=new Set(choices.slice(0,1));
-  let bank=matchingBanks(banks,[...topics])[0];
+  const picker=bankPicker(banks,{setup:true,change:changeBank});
+  let bank=picker.current.bank;
+  const drafts=new Map();
   let present=new Set();
   let saving=false;
   const error=h('div');
   const attendance=h('div',{class:'list attendance-list'});
   const continuation=h('div');
-  const bankField=h('div',{class:'stack'});
+  const description=h('p',{class:'muted'});
+  const summary=h('div',{class:'bank-summary muted'});
   const overview=h('div',{class:'setup-metrics'});
   const selected=h('strong',{class:'numeric'});
   const title=input(bank?.topics.join(', ')??'',{maxlength:160,required:true});
   const date=input(today(),{type:'date',required:true});
   const reading=input(bank?.reading??10,{type:'number',min:0,max:60,step:1,required:true});
   const answer=input(bank?.answer??80,{type:'number',min:10,max:300,step:1,required:true});
-  const mean=input('70',{type:'number',min:10,max:360,step:1});
+  const mean=input(plannedTime(bank),{type:'number',min:10,max:360,step:1});
   const nameMode=select(nameModes,'number');
   const start=btn('Начать проверочную',startSession,'primary');
   function settings() {
@@ -64,27 +67,28 @@ export function setupPage(db,data,banks,loadError) {
     },{'data-student':p.id})): [muted('В выбранном классе пока нет учеников.')]));
     update();
   }
-  function changeBank(next) {
-    if (bank?.key!==next?.key && next) {
-      title.value=next.topics.join(', ');
-      reading.value=next.reading;
-      answer.value=next.answer;
+  function plannedTime(bank) {
+    return bank?.subject===literatureSubject?bank.answer:70;
+  }
+  function changeBank({bank:next}) {
+    if (bank?.key!==next?.key) {
+      if (bank) drafts.set(bank.key,[title.value,reading.value,answer.value,mean.value]);
+      if (next) {
+        const [name,read,respond,planned]=drafts.get(next.key)??[next.topics.join(', '),next.reading,next.answer,plannedTime(next)];
+        title.value=name;
+        reading.value=read;
+        answer.value=respond;
+        mean.value=planned;
+      }
     }
     bank=next;
     update();
   }
-  function listBanks() {
-    const matched=matchingBanks(banks,[...topics]);
-    changeBank(matched.find((b)=>b.key===bank?.key)??matched[0]);
-    bankField.replaceChildren(...(matched.length?
-      [field('Банк и версия',select(matched.map((b)=>[b.key,b.title+' · v'+b.version]),bank.key,(value)=>changeBank(matched.find((b)=>b.key===value))))]:
-      [notice('Нет готового банка, одинаково покрывающего эти темы. Выберите тему с доступным банком.')]));
-  }
   function reason() {
     const timing=settings();
-    return loadError?.message || (!roster?'Создайте класс, чтобы начать проверочную.':'') ||
+    return loadError?.message || picker.current.issue || (!roster?'Создайте класс, чтобы начать проверочную.':'') ||
       (!title.value.trim()||!date.value?'Заполните название и дату.':'') ||
-      selection(bank,[...topics],timing,present.size) ||
+      selection(bank,picker.current.topics,timing,present.size) ||
       (!Number.isInteger(timing.planned)||timing.planned<10||timing.planned>360?'Укажите 10–360 секунд для планового времени.':'');
   }
   function update() {
@@ -92,20 +96,30 @@ export function setupPage(db,data,banks,loadError) {
     const timing=settings();
     const issue=reason();
     start.disabled=!!issue||saving;
+    summary.hidden=!bank;
+    if (bank) summary.replaceChildren(
+      h('p',{},contextCaption(bankContext(bank,picker.current.topics))+' · v'+bank.version),
+      verifiedTiming(timing.reading,timing.answer)&&h('p',{class:'small numeric'},
+        'Регламент — '+timing.reading+' + '+timing.answer+' с · '+(timing.reading+timing.answer)+' с на билет'));
+    description.hidden=bank?.subject!==literatureSubject;
+    if (!description.hidden) {
+      const questions=bank.tickets.reduce((total,ticket)=>total+ticket.blocks.reduce((n,block)=>n+block.items.length,0),0);
+      description.textContent='Готовый комплект · Вопросов: '+questions+' · Билетов: '+bank.tickets.length;
+    }
     overview.replaceChildren(...[
       metric('Участники',selected.textContent,'Присутствующие / списочный состав'),
-      metric('Билеты',bank?.tickets.length??0,bank?'Резерв после первой выдачи каждому: '+Math.max(0,bank.tickets.length-present.size):null),
-      metric('Максимум',verifiedTiming(timing.reading,timing.answer)?mins(estimate(present.size,timing.reading+timing.answer)):'—','Без замен и пауз'),
-      metric('План',Number.isFinite(timing.planned)?mins(estimate(present.size,timing.planned)):'—','По среднему времени ответа'),
-      issue?notice(issue,loadError?'danger':'warning'):
-        bank.tickets.length<present.size*3?notice('Резерв меньше трёх билетов на ученика. Понадобится подтверждение.'):null].filter(Boolean));
+      metric('Билеты',bank?.tickets.length??'—',bank?'Резерв после первой выдачи каждому: '+Math.max(0,bank.tickets.length-present.size):null),
+      metric('Максимум',bank&&verifiedTiming(timing.reading,timing.answer)?mins(estimate(present.size,timing.reading+timing.answer)):'—','Без замен и пауз'),
+      metric('План',bank&&Number.isFinite(timing.planned)?mins(estimate(present.size,timing.planned)):'—','По среднему времени ответа'),
+      issue?(issue!==picker.current.issue?notice(issue,loadError?'danger':'warning'):null):
+        bank.tickets.length<present.size*3?notice('Билетов меньше трёх на ученика. Понадобится подтверждение.'):null].filter(Boolean));
   }
   async function save() {
     if (saving||reason()) return;
     saving=true;
     update();
     try {
-      const session=createSession(roster,bank,{present:[...present],title:title.value.trim(),date:date.value,topics:[...topics],settings:settings()});
+      const session=createSession(roster,bank,{present:[...present],title:title.value.trim(),date:date.value,topics:picker.current.topics,settings:settings()});
       session.lastOperation=session.id;
       await saveSession(db,session,undefined,bank,roster.revision);
       localSet('class',roster.id);
@@ -120,9 +134,9 @@ export function setupPage(db,data,banks,loadError) {
   }
   for (const element of [date,title,reading,answer,mean]) element.addEventListener('input',update);
   attendanceRows(true);
-  listBanks();
   return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,continuation,
     h('div',{class:'split'},h('div',{class:'stack'},
+      card(h('h2',{},'Банк билетов'),picker.node,description),
       card(h('h2',{},'Класс и посещаемость'),h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{
           roster=classes.find((c)=>c.id===id);attendanceRows(true);
@@ -130,11 +144,10 @@ export function setupPage(db,data,banks,loadError) {
         h('div',{class:'row between'},h('p',{},'Присутствуют ',selected),row(
           btn('Отметить всех',()=>attendanceRows(true),'quiet'),btn('Снять отметки',()=>{present.clear();attendanceRows();},'quiet'))),
         attendance),
-      card(h('h2',{},'Тема и регламент'),field('Название проверочной',title),
-        choices.map((topic)=>check(topic,topics.has(topic),(set)=>{if(set)topics.add(topic);else topics.delete(topic);listBanks();})),
-        bankField,h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
+      card(h('h2',{},'Название и регламент'),field('Название проверочной',title),
+        h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
         field('Имя на проекторе',nameMode)),muted('Очередь перемешивается при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),
-      card(h('h2',{},'Перед началом'),overview,muted('В расчёт входят 10 с на смену и 5 мин на организацию. Замены и паузы увеличивают время.'),
-        start,keyboardHelp()))];
+      h('aside',{class:'card setup-review'},h('h2',{},'Перед началом'),summary,overview,start,
+        h('p',{class:'muted small'},'В расчёт входят 10 с на смену и 5 мин на организацию. Замены и паузы увеличивают время.'),keyboardHelp()))];
 }
 

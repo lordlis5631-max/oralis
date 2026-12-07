@@ -2,13 +2,18 @@ import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal
 import {causes,canContinue,transition,uid,isLive} from './session.js';
 import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
 import {publicBankFile} from './bank.js';
-import {calculate,rowsFor,tables,csv,backup,download} from './results.js';
+import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
+import {calculate,rowsFor,tables,resultsCsv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
-export function historyList(sessions,deleteEntry) {
+const describe=(context)=>contextCaption(context)+' · v'+context.version+' · '+context.reading+' + '+context.answer+' с';
+
+export function historyList(sessions,banks=[],deleteEntry) {
+  const byKey=new Map(banks.map((bank)=>[bank.key,bank]));
   const sorted=[...sessions].sort((a,b)=>b.updatedAt-a.updatedAt);
   return sorted.length?h('div',{class:'history-list'},sorted.map((s)=>h('article',{class:'history-item'},
-    h('div',{},h('h3',{},s.classSnapshot.name+' · '+s.title),h('p',{class:'muted small'},formatDate(s.date)+' · v'+s.bankVersion)),
+    h('div',{},h('h3',{},s.classSnapshot.name+' · '+s.title),
+      h('p',{class:'muted small'},formatDate(s.date)+' · '+describe(sessionContext(s,byKey.get(s.bankKey))))),
     h('span',{class:'pill '+(s.state==='completed'?'success':canContinue(s)?'warning':'')},labels[s.state]),
     row(link('Ведомость','./history.html?id='+encodeURIComponent(s.id),'quiet'),deleteEntry&&
       actionMenu('Проверочная '+s.classSnapshot.name+' · '+s.title,btn('Удалить проверочную',()=>deleteEntry(s),'danger')))))):
@@ -52,13 +57,19 @@ export function historyPage(db,data,id) {
     let entries=data.sessions;
     const listing=card();
     const status=h('div',{'aria-live':'polite'});
-    const draw=()=>listing.replaceChildren(historyList(entries,(session)=>confirmSessionDeletion(db,session,(id)=>{
+    const bankByKey=new Map(data.banks.map((bank)=>[bank.key,bank]));
+    const subjectOf=(entry)=>sessionContext(entry,bankByKey.get(entry.bankKey)).subject;
+    const subjects=[...new Set(entries.map(subjectOf))].sort((a,b)=>a.localeCompare(b,'ru'));
+    const subject=select([['','Все предметы'],...subjects.map((name)=>[name,name])],'',()=>draw());
+    const draw=()=>listing.replaceChildren(historyList(
+      entries.filter((entry)=>!subject.value||subjectOf(entry)===subject.value),data.banks,(session)=>confirmSessionDeletion(db,session,(id)=>{
       entries=entries.filter((item)=>item.id!==id);
       draw();
       status.replaceChildren(notice('Проверочная удалена из истории.','success'));
     })));
     draw();
-    return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),status,listing];
+    return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),
+      h('div',{class:'history-subject'},field('Предмет',subject)),status,listing];
   }
   const bank=data.banks.find((b)=>b.key===s.bankKey);
   if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
@@ -149,14 +160,15 @@ export function historyPage(db,data,id) {
           'oralis-session.json','application/json');
       } else {
         const sheets=tables(current,bank,order);
-        if (format==='csv') download(csv(sheets.Ведомость),'oralis-vedomost.csv','text/csv;charset=utf-8');
+        if (format==='csv') download(resultsCsv(current,bank,sheets.Ведомость),'oralis-vedomost.csv','text/csv;charset=utf-8');
         else download(writeWorkbook(await xlsx(),sheets),'oralis-vedomost.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       }
     } catch (e) {error.replaceChildren(notice('Экспорт не выполнен. '+e.message,'danger'));}
   }
   async function exportBank() {
     try {
-      download(JSON.stringify(await publicBankFile(bank),null,2),'oralis-bank-v'+bank.version+'.json','application/json');
+      const work=bank.subject===literatureSubject?bank.id.replace(/[^\w-]/g,'_')+'-':'';
+      download(JSON.stringify(await publicBankFile(bank),null,2),'oralis-bank-'+work+'v'+bank.version+'.json','application/json');
     } catch (e) {error.replaceChildren(notice('Файл банка не создан. '+e.message,'danger'));}
   }
   function render(focusMode=false) {
@@ -169,7 +181,7 @@ export function historyPage(db,data,id) {
     },'',{'aria-pressed':String(compact)});
     const exports=row(...['xlsx','csv','json'].map((format)=>btn(format.toUpperCase(),()=>exportAs(format),format==='xlsx'?'primary':'')),
       btn('Скачать банк для ключей',exportBank,'quiet'));
-    root.replaceChildren(heading(s.classSnapshot.name+' · '+s.title,formatDate(s.date)+' · Банк v'+s.bankVersion,
+    root.replaceChildren(heading(s.classSnapshot.name+' · '+s.title,formatDate(s.date)+' · '+describe(sessionContext(s,bank)),
       canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html'),
       actionMenu('Проверочная '+s.title,btn('Удалить проверочную',()=>confirmSessionDeletion(db,s,()=>location.assign('./history.html')),'danger'))),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,

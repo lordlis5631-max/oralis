@@ -43,7 +43,7 @@ function dashboard(data) {
       card(h('h2',{},'Подготовьте устную проверочную'),muted('Выберите класс и банк, отметьте присутствующих и задайте регламент.'),
         row(link('К спискам классов','./classes.html'),link('Открыть банк','./bank.html','quiet'))),
     h('div',{class:'split'},card(h('div',{class:'row between'},h('h2',{},'Последние проверочные'),link('Вся история','./history.html','quiet')),
-      historyList(recent)),
+      historyList(recent,data.banks)),
     card(h('h2',{},'Для урока'),muted('Откройте ключи на телефоне. Для работы без сети заранее дождитесь готовности на каждом устройстве.'),
       row(link('Открыть ключи','./keys.html'),link('Резервная копия','./backup.html','quiet'))))];
 }
@@ -58,7 +58,7 @@ async function start() {
   try {
     db=await openStorage();
     const sections={
-      'index.html':['sessions'],'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
+      'index.html':['sessions','banks'],'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
       'assessment.html':id?['sessions','banks']:['classes','sessions','banks'],'backup.html':null
     };
     data=sections[page]===null?{}:await readAll(db,sections[page]);

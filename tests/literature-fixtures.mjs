@@ -1,0 +1,26 @@
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {adaptBank,sealBank} from '../js/bank.js';
+
+export const books=[
+  {id:'lit-7-taras-bulba-iv-v',name:'Тарас Бульба',file:'Oralis_Taras_Bulba_IV_V_v2',chapters:['IV','V'],
+    longest:'027',hash:'abe877a3ae6196320debd26e476ecec1bf59168d2d783575a65e79fde0a90c1b',
+    poolHash:'25fde46b795556897bf0c617ddd7e660d376030bbedcc54275adc923c072b033',
+    publicHash:'8cd0da6f22fd41aebc7c2178b7473230efd6acb48f16aac791418215c80081f8'},
+  {id:'lit-8-kapitanskaya-dochka-vi-vii',name:'Капитанская дочка',file:'Oralis_Kapitanskaya_Dochka_VI_VII_v2',
+    chapters:['VI','VII'],longest:'044',hash:'ec82baffb04b0712acf659bf2b6f492f39cebe23aa96d66b3845cecff1395364',
+    poolHash:'63e39483b197276ec5b170c7c318620037a5c7fc0d2bf87b65449b3f839619da',
+    publicHash:'f3ccac6c58dc89bb301ba89763d3302e8febe6376c1a60f620604c558514c0c7'}
+];
+export const sourceFile=(book,kind)=>'reference/literature/'+book.file+'_'+kind+'.json';
+export const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex');
+export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
+
+export async function bankFixture(id) {
+  const meta=catalog.find((entry)=>entry.id===id);
+  const bytes=await readFile(meta.path);
+  const hash=sha256(bytes);
+  const raw=JSON.parse(bytes);
+  const bank=await sealBank({...adaptBank(meta,raw),hash,key:meta.id+'@'+meta.version+'#'+hash});
+  return {meta,bytes,bank,raw};
+}
