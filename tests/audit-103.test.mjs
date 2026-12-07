@@ -78,6 +78,7 @@ test('AUD-12: full pupil removal erases its details only in linked histories and
   assert.equal(calculate(clean).present,2);
   assert.equal(calculate(clean).checked,2);
   assert.equal(calculate(clean).mean,4.5);
+  assert.deepEqual(calculate(clean).distribution,{2:0,3:0,4:1,5:1});
   assert.deepEqual(positions(clean),{two:2,three:3,absent:undefined});
   assert.ok(noAttempts.classSnapshot.students.every((s)=>s.id!=='one'));
   assert.deepEqual(noAttempts.queue,absentOnly.queue.filter((p)=>p!=='one'));
