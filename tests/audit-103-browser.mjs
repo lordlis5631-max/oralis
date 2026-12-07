@@ -217,6 +217,7 @@ export async function audit103Browser(chrome,base,temp,screenshots) {
   await contains(staleSetup,'3 из 3');
   const staleHistory=await chrome.tab(context);
   await staleHistory.goto(base+'history.html?id='+ids.main);
+  await page.call('Page.bringToFront');
   await removePupils(page,base,ids,await read(page),screenshots);
   const afterPupils=await read(page);
   await staleSetup.click('Начать проверочную');
