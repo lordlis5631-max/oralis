@@ -162,6 +162,7 @@ async function exportsAndRestore(chrome,page,base,context,downloads,updated,othe
   const csv=parseTable(await readFile(join(downloads,'oralis-vedomost.csv'),'utf8'),';');
   assert.equal(csv.find((row)=>row.at(-1)==='1')[1],'');
   assert.equal(csv.find((row)=>row.at(-1)==='2')[1],'5');
+  assert.equal(csv.find((row)=>row.at(-1)==='2')[4],'2');
   const workbookContext={ArrayBuffer,Uint8Array};
   runInNewContext(await readFile('vendor/xlsx-0.20.3.js','utf8'),workbookContext);
   const api=workbookContext.XLSX;
@@ -170,6 +171,7 @@ async function exportsAndRestore(chrome,page,base,context,downloads,updated,othe
   const attempts=api.utils.sheet_to_json(book.Sheets.Попытки,{header:1});
   assert.equal(results.find((row)=>row.at(-1)===1)[1],null);
   assert.equal(results.find((row)=>row.at(-1)===2)[1],5);
+  assert.equal(results.find((row)=>row.at(-1)===2)[4],2);
   assert.equal(attempts.length,2);
   await page.goto(base+'backup.html');
   await page.click('Скачать резервную копию JSON');

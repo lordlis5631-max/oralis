@@ -1,4 +1,5 @@
-import {uid} from './session.js';
+import {canContinue,removeStudentFromSession,uid} from './session.js';
+import {numberStudents} from './student-names.js';
 
 export const cleanName=(value)=>String(value??'').normalize('NFC').replace(/\s+/gu,' ').trim();
 export const nameKey=(name)=>cleanName(name).toLocaleLowerCase('ru');
@@ -77,6 +78,23 @@ export function duplicates(incoming,existing=[]) {
   }
   return [...matches];
 }
+export function planRosterDeletion(roster,sessions,{studentId,mode},now=Date.now()) {
+  if (!['keep','erase'].includes(mode)) throw new Error('Выберите режим удаления.');
+  const pupil=studentId!==undefined;
+  if (pupil&&!roster.students.some((student)=>student.id===studentId)) throw new Error('Ученик уже удалён из списка.');
+  const related=sessions.filter((s)=>s.classId===roster.id&&
+    (!pupil||s.classSnapshot.students.some((student)=>student.id===studentId)));
+  const unfinished=related.find(canContinue);
+  if (unfinished) throw new Error('Сначала завершите связанную проверочную «'+unfinished.title+'».');
+
+  return {
+    roster:pupil?{...roster,students:numberStudents(roster.students).filter((student)=>student.id!==studentId),
+      revision:roster.revision+1,updatedAt:now}:null,
+    removeSessions:mode==='erase'&&!pupil?related.map((s)=>s.id):[],
+    updateSessions:mode==='erase'&&pupil?related.map((s)=>removeStudentFromSession(s,studentId,now)):[]
+  };
+}
+
 export function applyRoster(old,incoming,mode) {
   if (mode==='add') return [...old,...incoming.map((s)=>({...s,id:uid(),active:true}))];
   const byName=new Map();

@@ -52,7 +52,12 @@ export async function assessmentPage(root,db,initial,bank) {
   const elapsed=()=>Math.max(0,performance.now()-anchor);
   async function auditSnapshot() {
     try {
-      const copy=await backup({classes:[],sessions:[s],banks:[bank]},'oralis-session');
+      const current=await getOne(db,'sessions',s.id).catch((error)=>{
+        if (canContinue(s)) return s;
+        throw error;
+      });
+      if (!current||current.bankKey!==bank.key) throw new Error('Проверочная изменилась. Откройте её заново.');
+      const copy=await backup({classes:[],sessions:[current],banks:[bank]},'oralis-session');
       download(JSON.stringify(copy,null,2),'oralis-session.json','application/json');
     } catch (e) {
       root.querySelector('.neutral-content,[data-error]')?.append(notice(e.message,'danger'));

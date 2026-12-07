@@ -93,7 +93,7 @@ export function setupPage(db,data,banks,loadError) {
     try {
       const session=createSession(roster,bank,{present:[...present],title:title.value.trim(),date:date.value,topics:[...topics],settings:settings()});
       session.lastOperation=session.id;
-      await saveSession(db,session,undefined,bank);
+      await saveSession(db,session,undefined,bank,roster.revision);
       localSet('class',roster.id);
       location.assign('./assessment.html?id='+encodeURIComponent(session.id));
     } catch(e) {error.replaceChildren(notice('Проверочная не создана. '+e.message,'danger'));saving=false;update();}

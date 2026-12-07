@@ -1,9 +1,9 @@
 import {h,btn,row,card,heading,field,input,select,check,muted,notice,modal} from './ui.js';
-import {saveClass} from './storage.js';
+import {deleteRosterData,getOne,readAll,saveClass} from './storage.js';
 import {uid} from './session.js';
 import {cleanName,validName,textTable,rosterJson,previewNames,duplicates,sortNames,applyRoster} from './roster.js';
 import {xlsx,readWorkbook,workbookRows} from './workbook.js';
-import {download} from './results.js';
+import {backup,download} from './results.js';
 import {numberStudents} from './student-names.js';
 
 export function classesPage(db,initial) {
@@ -55,6 +55,66 @@ export function classesPage(db,initial) {
           const students=student?roster.students.map((p)=>p.id===student.id?result:p):[...roster.students,result];
           void save({...roster,students},close);
         },'primary'));
+  }
+  function confirmDeletion(roster,student) {
+    if (busy) return;
+    const target=student?roster.name+' · '+student.fullName+' · № '+student.number:roster.name;
+    let savingCopy=false;
+    const scope=h('p',{class:'muted'});
+    const message=h('div',{'aria-live':'polite'});
+    const checkBox=check('Подтверждаю окончательное удаление выбранных данных',false,updateConfirm);
+    const control=checkBox.querySelector('input');
+    const mode=select([['keep','Удалить из списка, сохранить ведомости'],['erase','Удалить из списка и истории']],'keep',()=>{
+      control.checked=false;
+      updateConfirm();
+    });
+    const copy=btn('Скачать копию перед удалением',async ()=>{
+      savingCopy=true;
+      copy.disabled=true;
+      updateConfirm();
+      try {
+        const data=await backup(await readAll(db));
+        download(JSON.stringify(data,null,2),'oralis-before-roster-deletion.json','application/json');
+        message.replaceChildren(notice('Проверьте, что браузер сохранил резервную копию.'));
+      } catch (e) {message.replaceChildren(notice(e.message,'danger'));}
+      finally {savingCopy=false;copy.disabled=false;updateConfirm();}
+    });
+    const confirm=btn('Удалить окончательно',async ()=>{
+      if (busy||savingCopy||!control.checked) return;
+      busy=true;
+      copy.disabled=true;
+      mode.disabled=true;
+      control.disabled=true;
+      updateConfirm();
+      try {
+        const updated=await deleteRosterData(db,{classId:roster.id,studentId:student?.id,mode:mode.value,revision:roster.revision});
+        classes=updated.map((group)=>({...group,students:numberStudents(group.students)}))
+          .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+        active=student?roster.id:classes.find((group)=>!group.archived||showArchive)?.id;
+        dialog.close();
+        error.replaceChildren(notice(student?'Ученик удалён из списка.':'Класс удалён из списка.', 'success'));
+        render();
+      } catch (e) {message.replaceChildren(notice(e.message,'danger'));}
+      finally {busy=false;copy.disabled=false;mode.disabled=false;control.disabled=false;updateConfirm();}
+    },'danger',{disabled:true});
+    function updateConfirm() {
+      confirm.disabled=busy||savingCopy||!control.checked;
+      scope.textContent=mode.value==='keep'
+        ? 'Запись будет удалена из управления классами. Исторические ведомости сохранятся.'
+        : student?'Из ведомостей этого класса будут удалены сведения об ученике, его отметки и попытки.'
+          :'Из истории будут удалены все ведомости, отметки и попытки этого класса.';
+    }
+    updateConfirm();
+    const dialog=modal(student?'Удалить ученика?':'Удалить класс?',h('div',{class:'stack'},h('strong',{},target),
+      field('Что удалить',mode),scope,copy,checkBox,message),()=>confirm);
+  }
+  async function exportRoster(id) {
+    try {
+      const current=await getOne(db,'classes',id);
+      if (!current) throw new Error('Класс уже удалён. Откройте список заново.');
+      download(JSON.stringify({format:'oralis-roster',version:1,students:current.students.filter((s)=>s.active)},null,2),
+        'oralis-roster.json','application/json');
+    } catch (e) {error.replaceChildren(notice(e.message,'danger'));}
   }
   function importRoster(roster) {
     let source, mode='add', confirmed=false, selectedColumn=0, head=false;
@@ -162,16 +222,17 @@ export function classesPage(db,initial) {
           row(btn('Импорт списка',()=>importRoster(roster),'primary'),btn('Добавить ученика',()=>editStudent(roster)),
             btn('Переименовать класс',()=>editClass(roster))),
           row(btn('По алфавиту',()=>save({...roster,students:[...roster.students].sort(sortNames)})),
-            btn('Скачать список JSON',()=>download(JSON.stringify({format:'oralis-roster',version:1,students:roster.students.filter((s)=>s.active)},null,2),
-              'oralis-roster.json','application/json')),
-            btn(roster.archived?'Вернуть класс':'Архивировать класс',()=>save({...roster,archived:!roster.archived}))),
+            btn('Скачать список JSON',()=>exportRoster(roster.id)),
+            btn(roster.archived?'Вернуть класс':'Архивировать класс',()=>save({...roster,archived:!roster.archived})),
+            btn('Удалить класс',()=>confirmDeletion(roster),'danger')),
           students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'№'),h('th',{scope:'col'},'ФИ'),h('th',{scope:'col'},'Действия'))),
             h('tbody',{},students.map((p)=>h('tr',{},h('td',{class:'numeric'},p.number),h('td',{},p.fullName,p.displayName&&h('div',{class:'muted small'},p.displayName),
               !p.active&&h('span',{class:'pill'},'Архив')),h('td',{},row(
                 btn('Правка',()=>editStudent(roster,p),'quiet'),
                 p.active&&btn('↑',()=>move(roster,p,-1),'quiet',{'aria-label':'Выше '+p.fullName}),
                 p.active&&btn('↓',()=>move(roster,p,1),'quiet',{'aria-label':'Ниже '+p.fullName}),
-                btn(p.active?'В архив':'Вернуть',()=>save({...roster,students:roster.students.map((x)=>x.id===p.id?{...x,active:!x.active}:x)}),'quiet')
+                btn(p.active?'В архив':'Вернуть',()=>save({...roster,students:roster.students.map((x)=>x.id===p.id?{...x,active:!x.active}:x)}),'quiet'),
+                btn('Удалить',()=>confirmDeletion(roster,p),'quiet',{'aria-label':'Удалить '+p.fullName+' · № '+p.number})
               ))))))):muted('Список пока пуст. Импортируйте его или добавьте учеников вручную.'))
           :card(muted('Создайте первый класс.'))));
   }

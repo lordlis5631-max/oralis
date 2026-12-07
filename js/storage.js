@@ -2,6 +2,7 @@ import {isLive} from './session.js';
 import {combineBanks,sealBank} from './bank.js';
 import {numberStudents} from './student-names.js';
 import {checkSession} from './session-validation.js';
+import {planRosterDeletion} from './roster.js';
 
 export const schema = 2;
 export const dbName = 'oralis-workspace';
@@ -77,10 +78,14 @@ export async function saveClass(db,roster,revision) {
     return next;
   });
 }
-export async function saveSession(db,next,expected,bank) {
+export async function saveSession(db,next,expected,bank,rosterRevision) {
   if (bank) bank=await sealBank(bank);
-  const names=bank?['sessions','banks']:['sessions'];
-  return run(db,names,true,async ({sessions,banks})=>{
+  const names=['sessions',...(bank?['banks']:[]),...(rosterRevision!==undefined?['classes']:[])];
+  return run(db,names,true,async ({sessions,banks,classes})=>{
+    if (classes) {
+      const roster=await request(classes.get(next.classId));
+      if (roster?.revision!==rosterRevision) throw new Error('Список класса изменился. Откройте настройки проверочной заново.');
+    }
     const saved=await request(sessions.get(next.id));
     if (saved?.revision!==expected) {
       if (saved && saved.revision===next.revision && saved.lastOperation===next.lastOperation &&
@@ -96,6 +101,19 @@ export async function saveSession(db,next,expected,bank) {
     return next;
   });
 }
+export function deleteRosterData(db,{classId,studentId,mode,revision}) {
+  return run(db,['classes','sessions'],true,async ({classes,sessions})=>{
+    const roster=await request(classes.get(classId));
+    if (!roster||roster.revision!==revision) throw new Error('Список класса изменился. Откройте классы заново.');
+    const plan=planRosterDeletion(roster,await request(sessions.getAll()),{studentId,mode});
+    for (const id of plan.removeSessions) await request(sessions.delete(id));
+    for (const session of plan.updateSessions) await request(sessions.put(session));
+    if (plan.roster) await request(classes.put(plan.roster));
+    else await request(classes.delete(classId));
+    return request(classes.getAll());
+  });
+}
+
 export function deleteSession(db,id,expected) {
   return run(db,['sessions'],true,async ({sessions})=>{
     const saved=await request(sessions.get(id));

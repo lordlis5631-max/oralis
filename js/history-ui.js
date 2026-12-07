@@ -1,6 +1,6 @@
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate} from './ui.js';
 import {causes,canContinue,transition,uid,isLive} from './session.js';
-import {deleteSession,saveSession,getOne,localGet,localSet} from './storage.js';
+import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
 import {publicBankFile} from './bank.js';
 import {calculate,rowsFor,tables,csv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
@@ -140,14 +140,15 @@ export function historyPage(db,data,id) {
   }
   async function exportAs(format) {
     try {
-      s=await getOne(db,'sessions',s.id);
-      if (!s || s.bankKey!==bank.key) throw new Error('Ведомость изменилась. Откройте её заново.');
-      if (format==='json') {
-        const roster=data.classes.find((c)=>c.id===s.classId);
-        download(JSON.stringify(await backup({classes:roster?[roster]:[],sessions:[s],banks:[bank]},'oralis-session'),null,2),
+      const records=format==='json'?await readAll(db,['classes','sessions']):null;
+      const current=records?records.sessions.find((item)=>item.id===s.id):await getOne(db,'sessions',s.id);
+      if (!current || current.bankKey!==bank.key) throw new Error('Ведомость изменилась. Откройте её заново.');
+      if (records) {
+        const roster=records.classes.find((c)=>c.id===current.classId);
+        download(JSON.stringify(await backup({classes:roster?[roster]:[],sessions:[current],banks:[bank]},'oralis-session'),null,2),
           'oralis-session.json','application/json');
       } else {
-        const sheets=tables(s,bank,order);
+        const sheets=tables(current,bank,order);
         if (format==='csv') download(csv(sheets.Ведомость),'oralis-vedomost.csv','text/csv;charset=utf-8');
         else download(writeWorkbook(await xlsx(),sheets),'oralis-vedomost.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       }

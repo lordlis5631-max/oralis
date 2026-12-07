@@ -110,9 +110,8 @@ function record(s,a,grade,now,reason) {
   log(s,'grade',now,{studentId:a.studentId,attemptId:a.id,resultId:result.id,prior:old?.grade ?? s.correction?.prior ?? null,value:grade,reason});
 }
 
-function purgeResult(s,studentId,now) {
+function removeStudentWork(s,studentId,now) {
   const attempts=s.attempts.filter((a)=>a.studentId===studentId);
-  if (!attempts.length) fail('Для этого ученика нет попыток для удаления.');
   const attemptIds=new Set(attempts.map((a)=>a.id));
   const resultIds=new Set(s.results.filter((r)=>r.studentId===studentId).map((r)=>r.id));
   s.attempts=s.attempts.filter((a)=>!attemptIds.has(a.id));
@@ -120,7 +119,19 @@ function purgeResult(s,studentId,now) {
   s.events=s.events.filter((e)=>e.studentId!==studentId&&!attemptIds.has(e.attemptId)&&!resultIds.has(e.resultId));
   s.queue=s.queue.filter((id)=>id!==studentId);
   if (!['absent','left_ungraded'].includes(s.attendance[studentId])) s.attendance[studentId]='ungraded';
-  log(s,'result_purged',now,{ticketIds:attempts.map((a)=>a.ticketId)});
+  if (attempts.length) log(s,'result_purged',now,{ticketIds:attempts.map((a)=>a.ticketId)});
+}
+
+export function removeStudentFromSession(previous,studentId,now=Date.now()) {
+  if (canContinue(previous)) fail('Удаление затрагивает незавершённую проверочную.');
+  const s=structuredClone(previous);
+  s.updatedAt=Math.max(now,s.updatedAt);
+  removeStudentWork(s,studentId,s.updatedAt);
+  s.classSnapshot.students=numberStudents(s.classSnapshot.students).filter((student)=>student.id!==studentId);
+  delete s.attendance[studentId];
+  s.revision++;
+  delete s.lastOperation;
+  return s;
 }
 
 export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=Math.random}={}) {
@@ -288,7 +299,8 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     }
     case 'purgeResult':
       if (s.state!=='completed') fail('Удалить результат можно в завершённой проверочной.');
-      purgeResult(s,studentId,now);
+      if (!s.attempts.some((item)=>item.studentId===studentId)) fail('Для этого ученика нет попыток для удаления.');
+      removeStudentWork(s,studentId,now);
       break;
     case 'retryAnswer':
       if (!s.correction || s.blocked || s.usedTicketIds.length>=bank.tickets.length) fail('Нет резерва для новой выдачи.');

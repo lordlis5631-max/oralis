@@ -24,11 +24,28 @@ export function calculate(s) {
     answerMean:times.length?times.reduce((sum,a)=>sum+a.answerMs,0)/times.length:null,
     answerCount:times.length};
 }
+function callPositions(session) {
+  const pupilsByTicket=new Map(session.attempts.map((attempt)=>[attempt.ticketId,attempt.studentId]));
+  // The ticket pool preserves issue order even when the pupil's records have been removed.
+  const erasedByTicket=new Map(session.events.filter((event)=>event.type==='result_purged')
+    .flatMap((event)=>event.ticketIds.map((ticketId)=>[ticketId,event.id])));
+  const positions=new Map(), seenErased=new Set();
+  let called=0;
+  for (const ticketId of session.usedTicketIds) {
+    const studentId=pupilsByTicket.get(ticketId);
+    if (studentId!==undefined&&!positions.has(studentId)) positions.set(studentId,++called);
+    const erased=erasedByTicket.get(ticketId);
+    if (erased!==undefined&&!seenErased.has(erased)) {
+      seenErased.add(erased);
+      called++;
+    }
+  }
+  return positions;
+}
 export function rowsFor(s,bank,order='name',query='') {
   const students=numberStudents(s.classSnapshot.students);
   const names=studentLabels(students,'full',{includeShortMatches:true});
-  const positions=new Map();
-  for (const a of s.attempts) if (!positions.has(a.studentId)) positions.set(a.studentId,positions.size+1);
+  const positions=callPositions(s);
   const needle=query.trim().toLocaleLowerCase('ru');
   return students.filter((p)=>p.fullName.toLocaleLowerCase('ru').includes(needle))
     .sort(order==='name'?sortNames:(a,b)=>(positions.get(a.id)??Infinity)-(positions.get(b.id)??Infinity)||sortNames(a,b))
