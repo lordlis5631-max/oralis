@@ -62,7 +62,7 @@ export async function browser(profile) {
       const [port,path]=data.trim().split(/\r?\n/);
       if(!path?.startsWith('/devtools/browser/')) return null;
       return connect('ws://127.0.0.1:'+port+path);
-    },'Chromium '+executable);
+    },'Chromium '+executable,30000);
   } catch(e) {proc.kill();await exit;throw new Error(stderr||e.message,{cause:e});}
   return {
     api:connection,
