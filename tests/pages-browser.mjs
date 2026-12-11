@@ -13,7 +13,8 @@ import {parseBackup} from '../js/results.js';
 const version=JSON.parse(await readFile('package.json','utf8')).version;
 const previousReleases=[
   {version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'},
-  {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true}
+  {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true},
+  {version:'1.1.0',revision:'1fdcf0ae2b052daa989e4bdd0fe65a216fce7f60',active:true,bankId:'lit-7-taras-bulba-iv-v'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
@@ -127,12 +128,12 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-async function seedPrevious(page,includeActive) {
-  return page.eval(async (includeActive)=>{
+async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle'}) {
+  return page.eval(async ({includeActive,bankId})=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
     const {createSession,transition}=await import('./js/session.js');
     const {loadBanks}=await import('./js/bank.js');
-    const [bank]=await loadBanks();
+    const bank=(await loadBanks()).find(({id})=>id===bankId);
     const db=await openStorage();
     try {
       const current=await getOne(db,'classes','class-0');
@@ -142,7 +143,7 @@ async function seedPrevious(page,includeActive) {
       ]},current.revision);
       async function save(title,commands) {
         let session=createSession(classRecord,bank,{title,date:'2026-12-07',present:classRecord.students.map((s)=>s.id),
-          topics:bank.topics,settings:{reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
+          topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number'}},()=>.999);
         for (const command of commands) session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
         await saveSession(db,session,undefined,bank);
         return session.id;
@@ -155,7 +156,7 @@ async function seedPrevious(page,includeActive) {
       localSet('keys-mode','detail');
       return {closed,pending,active};
     } finally {db.close();}
-  },includeActive??false);
+  },{includeActive,bankId});
 }
 
 async function verifyUpgrade(chrome,base,previous,publish) {
@@ -166,7 +167,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     await old.goto(base);
     await until(()=>controlsPage(old),'SW версии '+previous.version);
     assert.equal(await clientVersion(old),'Oralis '+previous.version);
-    const ids=await seedPrevious(old,previous.active);
+    const ids=await seedPrevious(old,previous);
     const prior=await readData(old);
     assert.equal(prior.sessions.length,previous.active?3:2);
     assert.equal(prior.banks.length,1);
@@ -196,7 +197,8 @@ async function verifyUpgrade(chrome,base,previous,publish) {
       const probe=await chrome.tab(context);
       try {
         await probe.goto(base);
-        if (await clientVersion(probe)==='Oralis '+version) {next=probe;return true;}
+        const cache=await probe.eval(()=>caches.keys());
+        if (await clientVersion(probe)==='Oralis '+version&&cache.length===1&&cache[0]!==priorCache[0]) {next=probe;return true;}
       } finally {if (probe!==next) await probe.close();}
       return false;
     },'активация версии '+version,15000);

@@ -6,9 +6,10 @@ import {bankChapters,chapterRange,literatureRubric,sameChapters,sessionContext,s
 import {createSession,selection,transition} from '../js/session.js';
 import {backup,parseBackup,resultsCsv,tables} from '../js/results.js';
 import {files} from '../tools/runtime-files.mjs';
-import {bankFixture,books,catalog,sha256,sourceFile} from './literature-fixtures.mjs';
+import {bankFixture,books,catalog,sha256,sourceFile,tarasContinuation} from './literature-fixtures.mjs';
 
 const russian=await bankFixture('ru-7-participle');
+const continuation=await bankFixture(tarasContinuation.id);
 const inputs=await Promise.all(books.map(async (book)=>({
   ...await bankFixture(book.id),book,poolBytes:await readFile(sourceFile(book,'pool')),
   publicBytes:await readFile(sourceFile(book,'public'))
@@ -17,7 +18,8 @@ const cfg=(bank,pupils)=>({present:pupils.map((p)=>p.id),title:'Синтетич
   date:'2026-12-08',topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
 
 test('L01: catalogue and source checksums, untouched pairs, wording and semantic labels',()=>{
-  assert.deepEqual(catalog.map(({id,count})=>[id,count]),[[russian.bank.id,120],...books.map((book)=>[book.id,48])]);
+  const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48])];
+  assert.deepEqual(catalog.map(({id,count})=>[id,count]),expected);
   assert.equal(russian.bank.hash,'267ab2f38adadbb2624e8555cc799990757e1e7fdede65a555fce71ff36df91d');
   for (const {bank,raw,book,poolBytes,publicBytes} of inputs) {
     assert.equal(bank.hash,book.hash);
@@ -49,6 +51,53 @@ test('L01: catalogue and source checksums, untouched pairs, wording and semantic
   }
 });
 
+test('Taras Bulba VI–VII: exact source, ticket pairs, grading criteria and snapshot integrity',async ()=>{
+  const {meta,bank,raw}=continuation;
+  assert.equal(bank.hash,tarasContinuation.hash);
+  assert.equal(bank.snapshotVersion,1);
+  assert.equal(new Set(catalog.map(({id,version})=>id+'@'+version)).size,catalog.length);
+  assert.deepEqual([bank.grade,bank.version,bank.subject],[7,'2.0.0','Литература']);
+  assert.deepEqual([bank.reading,bank.answer],[10,60]);
+  assert.deepEqual(bank.grading,{2:'0–1 балл',3:'2 балла',4:'3 балла',5:'4 балла'});
+  assert.deepEqual(bank.tickets,raw.tickets);
+  assert.deepEqual(bankChapters(bank),tarasContinuation.chapters);
+  assert.equal(bank.tickets.length,48);
+
+  const questions=new Set(),counts={'Глава VI':0,'Глава VII':0};
+  let partial=0;
+  for (const [i,ticket] of bank.tickets.entries()) {
+    const number=String(i+1).padStart(3,'0');
+    assert.deepEqual([ticket.id,ticket.number],['TB67-'+number,number]);
+    assert.deepEqual(ticket.blocks.map((block)=>block.label),['А','Б']);
+    assert.deepEqual(ticket.blocks.map((block)=>block.title).sort(),Object.keys(counts));
+    assert.equal(ticket.lexemes.length,2);
+    assert.equal(ticket.family,ticket.lexemes.join(' | '));
+    for (const block of ticket.blocks) {
+      assert.equal(block.items.length,1);
+      const [item]=block.items;
+      questions.add(item.prompt);
+      counts[block.title]++;
+      assert.equal(item.sign,'2 балла');
+      assert.deepEqual(item.alternatives,['Допускаются равнозначные формулировки.']);
+      const rubric=literatureRubric(item.details,item.answer);
+      if (rubric.partial) partial++;
+      const one=rubric.partial?'1 балл: '+rubric.partial:'1 балл не предусмотрен: '+rubric.explanation;
+      assert.equal(one+' 0 баллов: '+rubric.zero,item.details);
+      assert.equal(rubric.full,item.answer);
+    }
+  }
+  assert.equal(questions.size,96);
+  assert.deepEqual(counts,{'Глава VI':48,'Глава VII':48});
+  assert.equal(partial,80);
+  assert.throws(()=>adaptBank(meta,{...raw,answer:50}),/неверный состав литературного комплекта/);
+  const reusable=await publicBankFile(bank);
+  assert.deepEqual(await parsePublicBank(JSON.stringify(reusable)),bank);
+  assert.equal(combineBanks([bank,reusable.bank]).length,1);
+  reusable.bank.tickets[0].blocks[0].items[0].answer+='!';
+  assert.throws(()=>combineBanks([bank,reusable.bank]),/разные снимки/);
+  await assert.rejects(parsePublicBank(JSON.stringify(reusable)),/контрольная сумма/);
+});
+
 test('L01 L03: wrong or duplicate chapter, wrong number, and missing ticket are rejected',()=>{
   for (const {meta,raw} of inputs) {
     for (const changed of [
@@ -65,12 +114,12 @@ test('L01 L03: wrong or duplicate chapter, wrong number, and missing ticket are 
 });
 
 test('L04 L05 L08: reserve, clock, 48 unique issues, exhaustion and a round-trip of an unfinished session',async ()=>{
-  for (const [index,{bank}] of inputs.entries()) {
-    const pupils=Array.from({length:32+index*3},(_,i)=>({id:'s'+i,fullName:'Фикстуров Ученик '+i,displayName:'',active:true}));
+  for (const {bank,book} of [...inputs,{...continuation,book:tarasContinuation}]) {
+    const pupils=Array.from({length:bank.grade===8?35:32},(_,i)=>({id:'s'+i,fullName:'Фикстуров Ученик '+i,displayName:'',active:true}));
     const roster={id:'literature-class',name:'7А',students:pupils,archived:false,revision:0,updatedAt:0};
-    assert.deepEqual([bank.reading,bank.answer],[10,50]);
+    assert.deepEqual([bank.reading,bank.answer],[10,book===tarasContinuation?60:50]);
     assert.deepEqual(bank.grading,{2:'0–1 балл',3:'2 балла',4:'3 балла',5:'4 балла'});
-    assert.match(selection(bank,bank.topics,{reading:10,answer:50},49),/Уникальных билетов меньше/);
+    assert.match(selection(bank,bank.topics,{reading:bank.reading,answer:bank.answer},49),/Уникальных билетов меньше/);
     let s=createSession(roster,bank,cfg(bank,pupils),()=>0.5,0);
     const command=(type,extra={})=>{s=transition(s,{type,...extra},bank,{now:s.updatedAt+500,elapsed:100,rng:()=>0});};
     command('begin');
@@ -87,14 +136,14 @@ test('L04 L05 L08: reserve, clock, 48 unique issues, exhaustion and a round-trip
     assert.deepEqual(s.results,marks);
     command('unfinished');
     const packet=await backup({classes:[roster],sessions:[s],banks:[bank]},'oralis-session');
-    assert.equal(packet.context.work,books[index].name);
-    assert.deepEqual(packet.context.chapters,books[index].chapters);
+    assert.equal(packet.context.work,book.name);
+    assert.deepEqual(packet.context.chapters,book.chapters);
     const restored=await parseBackup(JSON.stringify(packet),[russian.bank,bank]);
     assert.deepEqual(restored.sessions,[JSON.parse(JSON.stringify(s))]);
     assert.equal(restored.banks[0].snapshotHash,bank.snapshotHash);
     const sheets=tables(s,bank);
-    assert.ok(sheets.Сводка.some(([field,value])=>field==='Произведение'&&value===books[index].name));
-    assert.match(resultsCsv(s,bank,sheets.Ведомость),new RegExp(chapterRange(books[index].chapters)));
+    assert.ok(sheets.Сводка.some(([field,value])=>field==='Произведение'&&value===book.name));
+    assert.match(resultsCsv(s,bank,sheets.Ведомость),new RegExp(chapterRange(book.chapters)));
   }
 });
 

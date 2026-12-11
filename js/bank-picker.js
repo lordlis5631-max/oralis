@@ -1,5 +1,5 @@
 import {matchingBanks} from './bank.js';
-import {bankChapters,chapterRange,literatureSubject,orderedChapters,otherChapters,sameChapters,workInfo} from './bank-context.js';
+import {bankChapters,chapterRange,literatureSubject,orderedChapters,otherChapters,sameChapters,workId,workInfo} from './bank-context.js';
 import {h,btn,field,select,check,notice} from './ui.js';
 
 const unique=(values)=>[...new Set(values)];
@@ -29,7 +29,7 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
   }
   function choose(bank) {
     subject=bank?.subject;
-    work=bank?.id;
+    work=workId(bank?.id);
     chapters=chapterSets.get(bank?.key)??[];
     topics=new Set(bank?.topics.slice(0,1));
     topicFilter='';
@@ -43,8 +43,16 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
         draw();
       })));
     const unavailable=otherChapters(bankGroup[0],ready);
+    const otherPairs=missing?new Map(bankGroup.map((bank)=>{
+      const pair=chapterSets.get(bank.key);
+      return [chapterRange(pair),pair];
+    })):new Map();
+    otherPairs.delete(chapterRange(prepared));
+    otherPairs.delete('');
+    const pickPair=(label,pair)=>btn(label,()=>{chapters=pair;draw(true,'chapter-'+pair[0]);});
     return h('div',{class:'chapter-controls'},toggles,
-      missing&&btn('Выбрать готовый комплект',()=>{chapters=prepared;draw(true,'chapter-'+prepared[0]);}),
+      missing&&pickPair('Выбрать готовый комплект',prepared),
+      [...otherPairs].map(([range,pair])=>pickPair('Выбрать главы '+range,pair)),
       setup&&unavailable.length>0&&h('details',{class:'chapter-options'},h('summary',{},'Остальные главы'),
         h('p',{class:'muted small'},'Банк не подготовлен · '+unavailable.join(', '))));
   }
@@ -54,13 +62,14 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
     const subjectBanks=banks.filter((bank)=>bank.subject===subject);
     const literary=subject===literatureSubject;
     const subjectTopics=unique(subjectBanks.flatMap((bank)=>bank.topics));
-    const workBanks=literary?subjectBanks.filter((bank)=>bank.id===work):[];
+    const workBanks=literary?subjectBanks.filter((bank)=>workId(bank.id)===work):[];
     const readyChapters=orderedChapters(unique(workBanks.flatMap((bank)=>chapterSets.get(bank.key))));
     const preferred=workBanks.find((bank)=>bank.key===key)??workBanks[0];
     const prepared=chapterSets.get(preferred?.key)??[];
     const candidates=literary?workBanks.filter((bank)=>(!setup||chapters.length>0)&&sameChapters(chapterSets.get(bank.key),chapters)):
       setup?matchingBanks(subjectBanks,[...topics]):topicFilter?matchingBanks(subjectBanks,[topicFilter]):subjectBanks;
     const bank=chooseVersion?undefined:candidates.find((item)=>item.key===key)??candidates[0];
+    if (bank) key=bank.key;
     const missingPair=literary&&!candidates.length&&prepared.length>0;
     const issue=missingPair?'Для выбранных глав пока нет готового комплекта. Выберите главы '+chapterRange(prepared)+'.':
       chooseVersion?'Ранее выбранная версия недоступна на этом устройстве. Выберите банк и версию или откройте файл банка.':
@@ -79,12 +88,12 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
     if (chooseVersion) versionOptions.unshift(['','Выберите банк и версию']);
     const version=versionOptions.length?field(literary?'Версия банка':'Банк и версия',
       select(versionOptions,bank?.key??'',(value)=>{key=value;chooseVersion=!value;draw();},{'data-bank-control':'version'})):null;
-    const workControl=literary?field('Произведение',select(unique(subjectBanks.map((item)=>item.id)).map((id)=>{
+    const workControl=literary?field('Произведение',select(unique(subjectBanks.map((item)=>workId(item.id))).map((id)=>{
       const info=workInfo(id);
       return [id,info?info.author+'. '+info.name:subjectBanks.find((item)=>item.id===id).title];
     }),work,(value)=>{
       chooseVersion=false;
-      choose(subjectBanks.find((item)=>item.id===value));
+      choose(subjectBanks.find((item)=>workId(item.id)===value));
       draw();
     },{'data-bank-control':'work'})):null;
     const topicsControl=literary?null:setup?

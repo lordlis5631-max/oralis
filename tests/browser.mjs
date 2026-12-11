@@ -10,7 +10,7 @@ import {audit102Browser} from './audit-102-browser.mjs';
 import {audit103Browser} from './audit-103-browser.mjs';
 import {literatureBrowser} from './literature-browser.mjs';
 
-const screenshots=resolve('docs/screenshots');
+const screenshots=resolve(process.env.ORALIS_SCREENSHOTS??'docs/screenshots');
 const scenario=JSON.parse(await readFile('tests/fixtures/scenario_7a.json','utf8'));
 const roster=await readFile('tests/fixtures/7a_paste.txt','utf8');
 const off={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
@@ -497,6 +497,7 @@ async function layout(chrome,base,context) {
 
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
+  await mkdir(screenshots,{recursive:true});
   if (process.argv.includes('--literature')||process.argv.includes('--literature-ui')) {
     await literatureBrowser(chrome,base,temp,screenshots,{uiOnly:process.argv.includes('--literature-ui')});
     return;

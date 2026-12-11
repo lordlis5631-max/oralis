@@ -1,5 +1,6 @@
 [
   {"id":"ru-7-participle","version":"2.0.0","format":"pr7-v2","subject":"Русский язык","grade":7,"topics":["Причастие"],"count":120,"path":"./data/prichastie_7_bank_120_v2.json"},
   {"id":"lit-7-taras-bulba-iv-v","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы IV–V"],"count":48,"path":"./data/Oralis_Taras_Bulba_IV_V_v2_blocks.json"},
-  {"id":"lit-8-kapitanskaya-dochka-vi-vii","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VI–VII"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VI_VII_v2_blocks.json"}
+  {"id":"lit-8-kapitanskaya-dochka-vi-vii","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VI–VII"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VI_VII_v2_blocks.json"},
+  {"id":"lit-7-taras-bulba-vi-vii","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы VI–VII"],"count":48,"path":"./data/Oralis_Taras_Bulba_VI_VII_v2_blocks.json"}
 ]
