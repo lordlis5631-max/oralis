@@ -14,7 +14,8 @@ const version=JSON.parse(await readFile('package.json','utf8')).version;
 const previousReleases=[
   {version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'},
   {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true},
-  {version:'1.1.0',revision:'1fdcf0ae2b052daa989e4bdd0fe65a216fce7f60',active:true,bankId:'lit-7-taras-bulba-iv-v'}
+  {version:'1.1.0',revision:'1fdcf0ae2b052daa989e4bdd0fe65a216fce7f60',active:true,bankId:'lit-7-taras-bulba-iv-v'},
+  {version:'1.1.1',revision:'9673a468b240db23515bd184f85bdb99d63a68a4',active:true,bankId:'lit-7-taras-bulba-vi-vii'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],

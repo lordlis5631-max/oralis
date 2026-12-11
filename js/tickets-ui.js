@@ -51,12 +51,41 @@ function literatureKeyItem(item,detailed,number) {
     detailed&&alternatives(item));
 }
 
+function keyHeading(ticket,bank) {
+  return h('div',{class:'key-heading'},h('h2',{class:'ticket-number'},'Билет '+ticket.number),h('span',{class:'pill'},'v'+bank.version),
+    h('p',{class:'muted key-bank-caption'},contextCaption(bankContext(bank,[ticket.topic]))));
+}
+
+function oge2KeyItem(item,detailed,number) {
+  const parsed=/^([^;\r\n]+?) — ([^;\r\n]+?); ([^;\r\n]+?) — (ПГС|СГС|СИС)\.?$/u.exec(item.answer);
+  const heading=h('div',{class:'oge2-key-item-head'},h('strong',{},'Предложение '+number),parsed&&h('span',{},item.sign));
+  if (!parsed) return h('section',{class:'oge2-key-item'},heading,keyItem(item,detailed,''));
+  const [,subject,subjectType,predicate,predicateType]=parsed;
+  const line=(label,value,type)=>h('div',{class:'oge2-key-line'},
+    h('div',{class:'oge2-key-main'},h('span',{class:'oge2-key-label'},label),h('strong',{},value)),
+    h('span',{class:'oge2-key-type'},type));
+  return h('section',{class:'oge2-key-item'},heading,
+    detailed&&h('p',{class:'muted key-prompt'},promptText(item)),
+    line('Подлежащее',subject,subjectType),line('Сказуемое',predicate,predicateType),
+    item.reason&&h('p',{class:'oge2-key-note'},item.reason),detailed&&alternatives(item));
+}
+
+function oge2KeyBody(ticket,bank,mode) {
+  const items=ticket.blocks.flatMap((block)=>block.items);
+  return h('article',{class:'key-card card oge2-key-card','data-key-mode':mode},keyHeading(ticket,bank),
+    h('div',{class:'oge2-key-rubric','role':'group','aria-label':'Шкала оценивания'},['5','4','3','2'].map((grade)=>
+      h('div',{},h('strong',{},grade),h('span',{},bank.grading[grade])))),
+    h('div',{class:'oge2-key-items'},items.map((item,index)=>oge2KeyItem(item,mode==='detail',index+1))),
+    h('details',{class:'rubric'},h('summary',{},'Критерии · 12 баллов'),
+      h('p',{},'По 1 баллу за каждый элемент: подлежащее целиком, способ выражения подлежащего, сказуемое целиком, вид сказуемого.'),
+      h('p',{},'Характеристика засчитывается только при верно выделенном соответствующем главном члене. Допускаются равнозначные формулировки и сокращения ПГС, СГС, СИС.')));
+}
+
 export function keyBody(ticket,bank,mode='brief') {
+  if (bank.id==='ru-8-oge-2') return oge2KeyBody(ticket,bank,mode);
   const detailed=mode==='detail';
   const literary=bank.subject===literatureSubject;
-  return h('article',{class:'key-card card','data-key-mode':mode},
-    h('div',{class:'key-heading'},h('h2',{class:'ticket-number'},'Билет '+ticket.number),h('span',{class:'pill'},'v'+bank.version),
-      h('p',{class:'muted key-bank-caption'},contextCaption(bankContext(bank,[ticket.topic])))),
+  return h('article',{class:'key-card card','data-key-mode':mode},keyHeading(ticket,bank),
     ticket.blocks.map((block)=>h('section',{class:'key-block'},h('h3',{},block.label+'. '+block.title),block.items.map((item,index)=>{
       const number=block.items.length>1?(index+1)+'. ':'';
       return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number);
