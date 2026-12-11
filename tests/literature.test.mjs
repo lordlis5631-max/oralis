@@ -18,7 +18,7 @@ const cfg=(bank,pupils)=>({present:pupils.map((p)=>p.id),title:'Синтетич
   date:'2026-12-08',topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
 
 test('L01: catalogue and source checksums, untouched pairs, wording and semantic labels',()=>{
-  const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48]),['ru-8-oge-2',60]];
+  const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48])];
   assert.deepEqual(catalog.map(({id,count})=>[id,count]),expected);
   assert.equal(russian.bank.hash,'267ab2f38adadbb2624e8555cc799990757e1e7fdede65a555fce71ff36df91d');
   for (const {bank,raw,book,poolBytes,publicBytes} of inputs) {

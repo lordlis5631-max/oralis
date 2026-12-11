@@ -1,2 +1,2 @@
-{"name":"oralis","version":"1.1.2","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","start":"node tools/serve.mjs","build":"node tools/build.mjs","browser":"node tests/browser.mjs"}}
+{"name":"oralis","version":"1.1.1","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","start":"node tools/serve.mjs","build":"node tools/build.mjs","browser":"node tests/browser.mjs"}}
 
