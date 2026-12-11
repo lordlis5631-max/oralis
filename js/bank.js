@@ -93,7 +93,7 @@ export function adaptBank(meta, raw) {
   const bank=validateBank({...model,id,version,subject,grade,topics});
   const work=workInfo(id);
   if (work&&version==='2.0.0') {
-    demand(subject===literatureSubject&&topics.length===1&&meta.count===48&&bank.tickets.length===meta.count&&bank.reading===10&&bank.answer===work.answer&&
+    demand(subject===literatureSubject&&topics.length===1&&meta.count===48&&bank.tickets.length===meta.count&&bank.reading===10&&bank.answer===50&&
       bank.tickets.every((ticket,index)=>{
         const number=String(index+1).padStart(3,'0');
         return ticket.number===number&&ticket.id===work.prefix+number&&ticket.topic===topics[0]&&

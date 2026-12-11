@@ -38,7 +38,7 @@ function alternatives(item) {
 }
 
 function literatureKeyItem(item,detailed,number) {
-  const rubric=literatureRubric(item.details,item.answer);
+  const rubric=literatureRubric(item.details);
   if (!rubric) return keyItem(item,detailed,number);
   const line=(points,label,text)=>h('p',{'data-points':points},h('strong',{class:'key-sign'},label),text&&' — '+text);
   return h('div',{class:'key-item literature-key'},

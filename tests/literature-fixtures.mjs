@@ -13,8 +13,6 @@ export const books=[
     publicHash:'f3ccac6c58dc89bb301ba89763d3302e8febe6376c1a60f620604c558514c0c7'}
 ];
 export const sourceFile=(book,kind)=>'reference/literature/'+book.file+'_'+kind+'.json';
-export const tarasContinuation={id:'lit-7-taras-bulba-vi-vii',name:'Тарас Бульба',chapters:['VI','VII'],
-  hash:'f4cf5b597eafeaad601828f0203aa852a132e4adbbe1c8ba6e69f4e32dbfa1d4'};
 export const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex');
 export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
 
