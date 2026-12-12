@@ -81,18 +81,29 @@ function oge2KeyBody(ticket,bank,mode) {
       h('p',{},'Характеристика засчитывается только при верно выделенном соответствующем главном члене. Допускаются равнозначные формулировки и сокращения ПГС, СГС, СИС.')));
 }
 
+function nnCriteria(items,detailed) {
+  if (items.length!==5) return null;
+  const [first,second]=items;
+  if (first.sign!=='2 балла'||!first.details||!second.details||first.details===second.details||
+    !items.slice(1).every(({sign,details})=>sign==='1 балл'&&details===second.details)) return null;
+  return h('details',{class:'rubric nn-criteria',open:detailed?'':null},h('summary',{},'Критерии · 6 баллов'),
+    h('p',{},h('strong',{},'№ 1. '),first.details),
+    h('p',{},h('strong',{},'№ 2–5, каждый. '),second.details));
+}
+
 export function keyBody(ticket,bank,mode='brief') {
   if (bank.id==='ru-8-oge-2') return oge2KeyBody(ticket,bank,mode);
   const detailed=mode==='detail';
   const literary=bank.subject===literatureSubject;
   return h('article',{class:'key-card card','data-key-mode':mode},keyHeading(ticket,bank),
     ticket.blocks.map(({label,title,items})=>{
+      const criteria=bank.id==='ru-7-n-nn'?nnCriteria(items,detailed):null;
       const sharedDetails=detailed&&bank.id==='ru-8-oge-9'&&items.length>1&&
         !!items[0].details&&items.every((item)=>item.details===items[0].details);
       return h('section',{class:'key-block'},h('h3',{},label+'. '+title),items.map((item,index)=>{
         const number=items.length>1?(index+1)+'. ':'';
-        return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number,sharedDetails);
-      }),sharedDetails&&h('section',{class:'key-block'},h('h3',{},'Критерии для каждого задания'),
+        return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number,sharedDetails||!!criteria);
+      }),criteria,sharedDetails&&h('section',{class:'key-block'},h('h3',{},'Критерии для каждого задания'),
         h('p',{class:'key-detail'},items[0].details)));
     }),
     h('details',{class:'rubric'},h('summary',{},'Памятка оценивания 2–5'),

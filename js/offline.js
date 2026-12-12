@@ -1,4 +1,4 @@
-export const appVersion='1.1.4';
+export const appVersion='1.1.5';
 
 export function offlineBadge() {
   const badge=document.createElement('span');

@@ -4,5 +4,6 @@
   {"id":"lit-8-kapitanskaya-dochka-vi-vii","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VI–VII"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VI_VII_v2_blocks.json"},
   {"id":"lit-7-taras-bulba-vi-vii","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы VI–VII"],"count":48,"path":"./data/Oralis_Taras_Bulba_VI_VII_v2_blocks.json"},
   {"id":"ru-8-oge-2","version":"1.1.0","format":"blocks-v1","subject":"Русский язык","grade":8,"topics":["ОГЭ № 2. Грамматические основы"],"count":60,"path":"./data/Oralis_OGE2_8_v1_1_blocks.json"},
-  {"id":"ru-8-oge-9","version":"1.0.0","format":"blocks-v1","subject":"Русский язык","grade":8,"topics":["ОГЭ № 9. Словосочетания"],"count":60,"path":"./data/Oralis_OGE9_8_v1_blocks.json"}
+  {"id":"ru-8-oge-9","version":"1.0.0","format":"blocks-v1","subject":"Русский язык","grade":8,"topics":["ОГЭ № 9. Словосочетания"],"count":60,"path":"./data/Oralis_OGE9_8_v1_blocks.json"},
+  {"id":"ru-7-n-nn","version":"1.0.0","format":"blocks-v1","subject":"Русский язык","grade":7,"topics":["Н и НН в прилагательных и причастиях"],"count":60,"path":"./data/Oralis_N_NN_7_v1_blocks.json"}
 ]
