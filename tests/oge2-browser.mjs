@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {parsePublicBank,publicBankFile} from '../js/bank.js';
-import {bankFixture,oge2Baseline} from './literature-fixtures.mjs';
+import {bankFixture,catalog,oge2Baseline} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const id='ru-8-oge-2';
@@ -31,7 +31,7 @@ async function mobile(chrome,base,temp,screenshots,bank,legacy) {
     await phone.size(390,844,true);
     await phone.goto(base+'keys.html');
     const catalogue=await phone.eval(async ()=>(await import('./js/bank.js')).loadBanks());
-    assert.equal(catalogue.length,5);
+    assert.deepEqual(catalogue.map(({id})=>id),catalog.map(({id})=>id));
     assert.equal(catalogue.filter((entry)=>entry.id===id).length,1);
     assert.deepEqual(catalogue.find((entry)=>entry.id===id),bank);
     await open(phone,'.bank-disclosure');

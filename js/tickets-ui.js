@@ -22,13 +22,13 @@ export function ticketBody(ticket,literary=false) {
             h('li',{},h('strong',{},prompt),request && ' — '+request)))))));
 }
 
-function keyItem(item,detailed,number) {
+function keyItem(item,detailed,number,sharedDetails=false) {
   return h('div',{class:'key-item'},
     detailed&&h('p',{class:'muted key-prompt'},promptText(item)),
     h('p',{},number,h('strong',{},item.answer),
       !item.answer.startsWith(item.sign)&&h('span',{class:'key-sign'},' · '+item.sign),
       item.reason&&' — '+item.reason),
-    detailed&&item.details&&![item.answer,item.reason].includes(item.details)&&h('p',{class:'key-detail'},item.details),
+    detailed&&!sharedDetails&&item.details&&![item.answer,item.reason].includes(item.details)&&h('p',{class:'key-detail'},item.details),
     detailed&&alternatives(item));
 }
 
@@ -86,10 +86,15 @@ export function keyBody(ticket,bank,mode='brief') {
   const detailed=mode==='detail';
   const literary=bank.subject===literatureSubject;
   return h('article',{class:'key-card card','data-key-mode':mode},keyHeading(ticket,bank),
-    ticket.blocks.map((block)=>h('section',{class:'key-block'},h('h3',{},block.label+'. '+block.title),block.items.map((item,index)=>{
-      const number=block.items.length>1?(index+1)+'. ':'';
-      return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number);
-    }))),
+    ticket.blocks.map(({label,title,items})=>{
+      const sharedDetails=detailed&&bank.id==='ru-8-oge-9'&&items.length>1&&
+        !!items[0].details&&items.every((item)=>item.details===items[0].details);
+      return h('section',{class:'key-block'},h('h3',{},label+'. '+title),items.map((item,index)=>{
+        const number=items.length>1?(index+1)+'. ':'';
+        return literary?literatureKeyItem(item,detailed,number):keyItem(item,detailed,number,sharedDetails);
+      }),sharedDetails&&h('section',{class:'key-block'},h('h3',{},'Критерии для каждого задания'),
+        h('p',{class:'key-detail'},items[0].details)));
+    }),
     h('details',{class:'rubric'},h('summary',{},'Памятка оценивания 2–5'),
       Object.entries(bank.grading).map(([grade,text])=>h('p',{},h('strong',{},grade+' — '),text))));
 }

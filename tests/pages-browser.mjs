@@ -16,7 +16,8 @@ const previousReleases=[
   {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true},
   {version:'1.1.0',revision:'1fdcf0ae2b052daa989e4bdd0fe65a216fce7f60',active:true,bankId:'lit-7-taras-bulba-iv-v'},
   {version:'1.1.1',revision:'9673a468b240db23515bd184f85bdb99d63a68a4',active:true,bankId:'lit-7-taras-bulba-vi-vii'},
-  {version:'1.1.2',revision:'26af8771f63c4e8e8318cbda487e996779999ca6',active:true,bankId:'ru-8-oge-2'}
+  {version:'1.1.2',revision:'26af8771f63c4e8e8318cbda487e996779999ca6',active:true,bankId:'ru-8-oge-2'},
+  {version:'1.1.3',revision:'7b680073179ff7504574e4d71edb0d73ff5a2d05',active:true,bankId:'ru-8-oge-2'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
@@ -162,14 +163,16 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
   },{includeActive,bankId});
 }
 
-async function verifyOge2Upgrade(page,base,prior,oldCopy) {
+async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
   const [legacy]=prior.banks;
-  const updated=await page.eval(async()=>{
-    const {loadBanks}=await import('./js/bank.js');
-    return (await loadBanks()).filter(({id})=>id==='ru-8-oge-2');
-  });
-  assert.deepEqual(updated.map(({version})=>version),['1.1.0']);
-  assert.equal(legacy.version,'1.0.0');
+  const updated=await page.eval(async()=>(await import('./js/bank.js')).loadBanks());
+  const oge2=updated.filter(({id})=>id==='ru-8-oge-2');
+  const oge9=updated.find(({id})=>id==='ru-8-oge-9');
+  assert.deepEqual(oge2.map(({version})=>version),['1.1.0']);
+  assert.equal(oge9.version,'1.0.0');
+  const oldEdition=previousVersion==='1.1.2';
+  assert.equal(legacy.version,oldEdition?'1.0.0':'1.1.0');
+  if (!oldEdition) assert.deepEqual(legacy,oge2[0]);
   const {sessions,banks}=await parseBackup(oldCopy,updated);
   assert.deepEqual([sessions,banks],[prior.sessions,prior.banks]);
 
@@ -179,10 +182,17 @@ async function verifyOge2Upgrade(page,base,prior,oldCopy) {
   const selector='[data-bank-control="version"]';
   assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),legacy.key);
   await page.value('#ticket-lookup','049');
-  await contains(page,'не решился задать');
-  await page.value(selector,updated[0].key);
+  if (oldEdition) {
+    await contains(page,'не решился задать');
+    await page.value(selector,oge2[0].key);
+  }
   await contains(page,'не был бы готов отвечать');
-  console.log('PASS ОГЭ № 2: копия 1.0.0 читается, обе версии ключей и сохранённый выбор доступны офлайн после обновления');
+  await page.value(selector,oge9.key);
+  await contains(page,oge9.tickets[48].blocks[0].items[0].answer);
+  assert.equal(await page.eval(()=>document.querySelectorAll('.oge2-key-card').length),0);
+  await page.value(selector,legacy.key);
+  await contains(page,oldEdition?'не решился задать':'не был бы готов отвечать');
+  console.log('PASS ОГЭ № 2: копия '+legacy.version+' и выбор ключей сохранены, переключение на ОГЭ № 9 и обратно работает офлайн');
 }
 
 async function verifyUpgrade(chrome,base,previous,publish) {
@@ -261,7 +271,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
       if (previous.bankId==='ru-8-oge-2') {
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.ticket-body li')].map((node)=>node.textContent)),
           ticket.blocks[0].items.map(({prompt})=>prompt));
-        await verifyOge2Upgrade(next,base,prior,oldCopy);
+        await verifyOge2Upgrade(next,base,prior,oldCopy,previous.version);
       }
     }
     console.log('PASS AUD-13 L09: обновление '+previous.version+' → '+version+
