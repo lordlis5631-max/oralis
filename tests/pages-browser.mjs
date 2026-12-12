@@ -15,7 +15,8 @@ const previousReleases=[
   {version:'1.0.2',revision:'318edcc145f5204772b13afb139cdabb9d687cad'},
   {version:'1.0.3',revision:'078753792d3d3f8226dea6532168772a7a09cc15',active:true},
   {version:'1.1.0',revision:'1fdcf0ae2b052daa989e4bdd0fe65a216fce7f60',active:true,bankId:'lit-7-taras-bulba-iv-v'},
-  {version:'1.1.1',revision:'9673a468b240db23515bd184f85bdb99d63a68a4',active:true,bankId:'lit-7-taras-bulba-vi-vii'}
+  {version:'1.1.1',revision:'9673a468b240db23515bd184f85bdb99d63a68a4',active:true,bankId:'lit-7-taras-bulba-vi-vii'},
+  {version:'1.1.2',revision:'26af8771f63c4e8e8318cbda487e996779999ca6',active:true,bankId:'ru-8-oge-2'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
@@ -155,9 +156,33 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       localSet('welcome','seen');
       localSet('class',classRecord.id);
       localSet('keys-mode','detail');
+      if (bank.id==='ru-8-oge-2') localSet('key-bank',bank.key);
       return {closed,pending,active};
     } finally {db.close();}
   },{includeActive,bankId});
+}
+
+async function verifyOge2Upgrade(page,base,prior,oldCopy) {
+  const [legacy]=prior.banks;
+  const updated=await page.eval(async()=>{
+    const {loadBanks}=await import('./js/bank.js');
+    return (await loadBanks()).filter(({id})=>id==='ru-8-oge-2');
+  });
+  assert.deepEqual(updated.map(({version})=>version),['1.1.0']);
+  assert.equal(legacy.version,'1.0.0');
+  const {sessions,banks}=await parseBackup(oldCopy,updated);
+  assert.deepEqual([sessions,banks],[prior.sessions,prior.banks]);
+
+  await page.size(390,844,true);
+  await page.goto(base+'keys.html');
+  await contains(page,'Офлайн · готово');
+  const selector='[data-bank-control="version"]';
+  assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),legacy.key);
+  await page.value('#ticket-lookup','049');
+  await contains(page,'не решился задать');
+  await page.value(selector,updated[0].key);
+  await contains(page,'не был бы готов отвечать');
+  console.log('PASS ОГЭ № 2: копия 1.0.0 читается, обе версии ключей и сохранённый выбор доступны офлайн после обновления');
 }
 
 async function verifyUpgrade(chrome,base,previous,publish) {
@@ -180,7 +205,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     });
     const {classes,sessions,banks}=await parseBackup(oldCopy);
     assert.deepEqual({classes,sessions,banks},prior);
-    const preferences=(page)=>page.eval(()=>['welcome','class','keys-mode'].map((name)=>localStorage.getItem('oralis-'+name)));
+    const preferences=(page)=>page.eval(()=>['welcome','class','keys-mode','key-bank'].map((name)=>localStorage.getItem('oralis-'+name)));
     const priorPrefs=await preferences(old);
     await old.goto(base);
     await contains(old,'Проверка обновления, незавершённая');
@@ -210,7 +235,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
     assert.deepEqual(await readData(next),prior);
     assert.deepEqual(await preferences(next),priorPrefs);
-    assert.deepEqual(priorPrefs,['seen','class-0','detail']);
+    assert.deepEqual(priorPrefs,['seen','class-0','detail',previous.bankId==='ru-8-oge-2'?prior.banks[0].key:null]);
     const activeCache=await next.eval(()=>caches.keys());
     assert.equal(activeCache.length,1);
     assert.notEqual(activeCache[0],priorCache[0]);
@@ -229,6 +254,15 @@ async function verifyUpgrade(chrome,base,previous,publish) {
       }
       await next.click('Продолжить ответ');
       await until(()=>next.eval(()=>!!document.querySelector('.projector .ticket-number')),'билет действующей проверочной офлайн');
+      const ticketId=expected.attempts.find(({id})=>id===expected.currentAttemptId).ticketId;
+      const ticket=prior.banks[0].tickets.find(({id})=>id===ticketId);
+      const label='Билет '+ticket.number+' · v'+prior.banks[0].version;
+      assert.equal(await next.eval(()=>document.querySelector('.projector .ticket-number').textContent),label);
+      if (previous.bankId==='ru-8-oge-2') {
+        assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.ticket-body li')].map((node)=>node.textContent)),
+          ticket.blocks[0].items.map(({prompt})=>prompt));
+        await verifyOge2Upgrade(next,base,prior,oldCopy);
+      }
     }
     console.log('PASS AUD-13 L09: обновление '+previous.version+' → '+version+
       ' сохранило IndexedDB, настройки, совместимость копии и продолжение проверочных офлайн'+(ids.active?', включая активный сеанс':''));

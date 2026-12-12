@@ -3,7 +3,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {parsePublicBank,publicBankFile} from '../js/bank.js';
-import {bankFixture} from './literature-fixtures.mjs';
+import {bankFixture,oge2Baseline} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const id='ru-8-oge-2';
@@ -20,16 +20,19 @@ const state=(page)=>page.eval(async ()=>{
   try {return await readAll(db);} finally {db.close();}
 });
 
-async function mobile(chrome,base,temp,screenshots,bank) {
+async function mobile(chrome,base,temp,screenshots,bank,legacy) {
   const phone=await chrome.tab(await chrome.context());
   const publicFile=process.env.ORALIS_OGE2_PUBLIC_FILE??join(temp,'oge2-public.json');
   if (!process.env.ORALIS_OGE2_PUBLIC_FILE) await writeFile(publicFile,JSON.stringify(await publicBankFile(bank)));
   assert.deepEqual(await parsePublicBank(await readFile(publicFile,'utf8')),bank);
+  const legacyFile=join(temp,'oge2-legacy-public.json');
+  await writeFile(legacyFile,JSON.stringify(await publicBankFile(legacy)));
   try {
     await phone.size(390,844,true);
     await phone.goto(base+'keys.html');
     const catalogue=await phone.eval(async ()=>(await import('./js/bank.js')).loadBanks());
     assert.equal(catalogue.length,5);
+    assert.equal(catalogue.filter((entry)=>entry.id===id).length,1);
     assert.deepEqual(catalogue.find((entry)=>entry.id===id),bank);
     await open(phone,'.bank-disclosure');
     await phone.value(version,bank.key);
@@ -53,16 +56,30 @@ async function mobile(chrome,base,temp,screenshots,bank) {
     assert.ok(await phone.eval(()=>document.querySelector('.key-card .literature-key')&&!document.querySelector('.oge2-key-card')));
 
     await open(phone,'.key-import');
+    await phone.upload('.key-import input[type=file]',legacyFile);
+    await text(phone,'Версия банка доступна на этом устройстве');
+    assert.equal(await selection(phone),legacy.key);
+    await phone.value(number,'049');
+    await text(phone,'не решился задать');
     for (let i=0;i<2;i++) {
       await phone.upload('.key-import input[type=file]',publicFile);
       await text(phone,'Версия банка доступна на этом устройстве');
-      assert.deepEqual((await state(phone)).banks,[bank]);
+      assert.deepEqual((await state(phone)).banks,[legacy,bank]);
       assert.equal(await selection(phone),bank.key);
-      assert.equal(await phone.eval((key)=>[...document.querySelectorAll('[data-bank-control="version"] option')]
-        .filter((option)=>option.value===key).length,bank.key),1);
+      await text(phone,'не был бы готов отвечать');
     }
     await phone.goto(base+'keys.html');
     assert.equal(await selection(phone),bank.key);
+    await open(phone,'.bank-disclosure');
+    const options=await phone.eval((id)=>[...document.querySelectorAll('[data-bank-control="version"] option')]
+      .filter((option)=>option.value.startsWith(id+'@')).map((option)=>[option.value,option.textContent.split(' · ').at(-1)]),id);
+    assert.deepEqual(options,[[bank.key,'v1.1.0'],[legacy.key,'v1.0.0']]);
+    await phone.value(version,legacy.key);
+    await phone.value(number,'049');
+    await text(phone,'не решился задать');
+    await phone.value(version,bank.key);
+    await text(phone,'не был бы готов отвечать');
+    await phone.eval(()=>{document.querySelector('.bank-disclosure').open=false;});
     await phone.value(number,'060');
     await text(phone,'синтаксически неделимое словосочетание');
     for (const [width,height] of [[320,640],[375,667],[390,844],[430,932]]) {
@@ -95,7 +112,7 @@ async function mobile(chrome,base,temp,screenshots,bank) {
                 card.querySelector('.oge2-key-note')?.textContent===item.reason&&
                 (mode==='detail'?card.querySelector('.key-prompt')?.textContent===item.prompt&&
                   item.alternatives.every((alternative)=>card.textContent.includes(alternative)):
-                  !card.querySelector('.key-prompt')&&!card.textContent.includes(item.prompt));
+                  !card.querySelector('.key-prompt,.key-detail')&&!card.textContent.includes(item.prompt));
             });
             const clipped=[...key.querySelectorAll('.oge2-key-line,.oge2-key-type,.oge2-key-rubric')]
               .some((el)=>el.getBoundingClientRect().right>innerWidth||el.scrollWidth>el.clientWidth+1);
@@ -110,6 +127,7 @@ async function mobile(chrome,base,temp,screenshots,bank) {
       },id);
       assert.deepEqual(failures,[],`ОГЭ № 2 при ${width}×${height}`);
       await phone.click(width===320||width===390?'Кратко':'Подробно');
+      await phone.value(number,{320:'049',375:'013',390:'031',430:'004'}[width]);
       await shot(phone,screenshots,'52-oge2-keys-'+width,true);
     }
 
@@ -131,27 +149,32 @@ async function mobile(chrome,base,temp,screenshots,bank) {
     assert.equal(await selection(phone),bank.key);
     await phone.value(number,'060');
     await text(phone,'синтаксически неделимое словосочетание');
+    await open(phone,'.bank-disclosure');
+    await phone.value(version,legacy.key);
+    await phone.value(number,'049');
+    await text(phone,'не решился задать');
     assert.deepEqual(phone.issues,[]);
   } finally {await phone.close();}
-  console.log('PASS ОГЭ № 2: 480 проверок компоновки ключей (60 × 2 × 4), шкала, навигация, прежние шаблоны, импорт дважды, перезагрузка, офлайн и резервный шаблон');
+  console.log('PASS ОГЭ № 2: 480 проверок ключей 1.1.0 (60 × 2 × 4), импорт обеих версий, выбор после перезагрузки, офлайн и прежние шаблоны');
 }
 
-async function assessment(chrome,base,screenshots,bank) {
+async function assessment(chrome,base,screenshots,bank,legacy) {
   const page=await chrome.tab(await chrome.context());
   try {
     await page.size(1024,768);
     await page.goto(base+'classes.html');
-    const classId=await page.eval(async ()=>{
-      const {openStorage,readAll,saveClass}=await import('./js/storage.js');
+    const classId=await page.eval(async (legacy)=>{
+      const {openStorage,readAll,saveClass,saveBank}=await import('./js/storage.js');
       const db=await openStorage();
       try {
+        await saveBank(db,legacy);
         const data=await readAll(db,['classes']);
         const roster=data.classes.find(({name})=>name.startsWith('8'));
         const students=['Первый','Второй'].map((name,index)=>({id:'oge2-fixture-'+index,
           fullName:'Фикстуров '+name,displayName:'',active:true}));
         return (await saveClass(db,{...roster,students},roster.revision)).id;
       } finally {db.close();}
-    });
+    },legacy);
     await page.goto(base+'assessment.html');
     await page.value('select:has(option[value="'+classId+'"])',classId);
     await page.eval(()=>{
@@ -161,7 +184,10 @@ async function assessment(chrome,base,screenshots,bank) {
       topic('ОГЭ № 2').click();
     });
     assert.equal(await selection(page),bank.key);
+    assert.deepEqual(await page.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),version),[bank.key]);
     await text(page,'Регламент — 10 + 60 с · 70 с на билет');
+    assert.ok(await page.eval(()=>[...document.querySelectorAll('.metric')]
+      .some((metric)=>metric.querySelector('span')?.textContent==='Билеты'&&metric.querySelector('strong')?.textContent==='60')));
     await shot(page,screenshots,'53-oge2-setup');
     await page.click('Начать проверочную');
     await text(page,'Вызвать первого ученика');
@@ -175,12 +201,16 @@ async function assessment(chrome,base,screenshots,bank) {
     const ticket=bank.tickets.find(({id})=>id===issued.attempts[0].ticketId);
     assert.equal(issued.bankKey,bank.key);
     assert.deepEqual([issued.attempts[0].clock.reading,issued.attempts[0].clock.answer],[10000,60000]);
-    assert.equal(await visualTicket(),'Билет '+ticket.number+' · v1.0.0');
+    const firstTicketLabel='Билет '+ticket.number+' · v'+bank.version;
+    assert.equal(await visualTicket(),firstTicketLabel);
     assert.deepEqual(await page.eval(()=>[...document.querySelectorAll('.ticket-body li')].map((el)=>el.textContent)),
       ticket.blocks[0].items.map((item)=>item.prompt));
     assert.ok(await page.eval(()=>!document.querySelector('.key-card,[data-points],td.grade,[aria-label^="Поставить"]')&&
       document.querySelector('.ticket-body').getBoundingClientRect().bottom<=innerHeight));
-    for (const item of ticket.blocks[0].items) assert.equal(await page.eval((s)=>document.body.innerText.includes(s),item.answer),false);
+    for (const item of ticket.blocks[0].items) {
+      const hints=[item.answer,item.reason].filter(Boolean);
+      assert.ok(await page.eval((hints)=>hints.every((hint)=>!document.body.innerText.includes(hint)),hints));
+    }
     await shot(page,screenshots,'54-oge2-projector');
     await until(()=>page.eval(()=>document.querySelector('.timer-phase')?.textContent==='Ответ'&&
       document.querySelector('.timer')?.textContent==='01:00'),'переход 10 → 60 секунд',13000);
@@ -192,7 +222,7 @@ async function assessment(chrome,base,screenshots,bank) {
     },'второй ученик после отметки');
     const otherTicket=await until(async ()=>{
       const shown=await visualTicket();
-      return shown&&shown!=='Билет '+ticket.number+' · v1.0.0'&&shown;
+      return shown&&shown!==firstTicketLabel&&shown;
     },'другой билет');
     await page.key(' ','Space');
     await text(page,'Проверочная приостановлена');
@@ -205,8 +235,13 @@ async function assessment(chrome,base,screenshots,bank) {
     await page.key('4','Digit4');
     await text(page,'Проверочная завершена');
     const finished=await current();
+    assert.equal(finished.bankKey,bank.key);
     assert.deepEqual(finished.results.map(({grade})=>grade),[5,4]);
     assert.equal(new Set(finished.usedTicketIds).size,2);
+    await page.goto(base+'history.html?id='+sessionId);
+    await text(page,'v'+bank.version);
+    assert.deepEqual(await page.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
+    assert.deepEqual((await state(page)).banks,[legacy,bank]);
     assert.deepEqual(page.issues,[]);
   } finally {await page.close();}
   console.log('PASS ОГЭ № 2: отдельный банк, проектор без ответов и отметок, фазы 10 → 60, две уникальные выдачи, оценки и возобновление после перезагрузки');
@@ -214,6 +249,7 @@ async function assessment(chrome,base,screenshots,bank) {
 
 export async function oge2Browser(chrome,base,temp,screenshots) {
   const {bank}=await bankFixture(id);
-  await mobile(chrome,base,temp,screenshots,bank);
-  await assessment(chrome,base,screenshots,bank);
+  const {bank:legacy}=await bankFixture(id,oge2Baseline);
+  await mobile(chrome,base,temp,screenshots,bank,legacy);
+  await assessment(chrome,base,screenshots,bank,legacy);
 }

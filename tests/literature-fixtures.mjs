@@ -18,8 +18,10 @@ export const tarasContinuation={id:'lit-7-taras-bulba-vi-vii',name:'Тарас �
 export const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex');
 export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
 
-export async function bankFixture(id) {
-  const meta=catalog.find((entry)=>entry.id===id);
+export const oge2Baseline={version:'1.0.0',path:'./data/Oralis_OGE2_8_v1_blocks.json'};
+
+export async function bankFixture(id,overrides={}) {
+  const meta={...catalog.find((entry)=>entry.id===id),...overrides};
   const bytes=await readFile(meta.path);
   const hash=sha256(bytes);
   const raw=JSON.parse(bytes);
