@@ -73,9 +73,10 @@ async function backups(chrome,source,sourceContext,base,temp) {
   await clean.value('input[type=search]',name);
   await clean.eval(()=>{
     const row=[...document.querySelectorAll('tbody tr')].find((r)=>r.querySelector('.grade').textContent==='2');
-    row.querySelector('.result-actions').open=true;
+    const menu=row.querySelector('.result-actions');
+    menu.open=true;
+    [...menu.querySelectorAll('button')].find((b)=>b.textContent==='Исправить отметку').click();
   });
-  await clean.click('Исправить отметку');
   await contains(clean,'Текущая отметка 2');
   await clean.value('dialog[open] select','4');
   await clean.value('dialog[open] input','Сверка с ответом');
