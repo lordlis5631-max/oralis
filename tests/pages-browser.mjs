@@ -18,7 +18,8 @@ const previousReleases=[
   {version:'1.1.1',revision:'9673a468b240db23515bd184f85bdb99d63a68a4',active:true,bankId:'lit-7-taras-bulba-vi-vii'},
   {version:'1.1.2',revision:'26af8771f63c4e8e8318cbda487e996779999ca6',active:true,bankId:'ru-8-oge-2'},
   {version:'1.1.3',revision:'7b680073179ff7504574e4d71edb0d73ff5a2d05',active:true,bankId:'ru-8-oge-2'},
-  {version:'1.1.4',revision:'91fc0437bbd9121e190f6319a8954324e08cb031',active:true,bankId:'ru-8-oge-9'}
+  {version:'1.1.4',revision:'91fc0437bbd9121e190f6319a8954324e08cb031',active:true,bankId:'ru-8-oge-9'},
+  {version:'1.1.5',revision:'cb67731a6d17c5b50739dcab21ebd846242b0d25',active:true,bankId:'lit-8-kapitanskaya-dochka-vi-vii'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
@@ -299,6 +300,14 @@ async function verifyUpgrade(chrome,base,previous,publish) {
         await verifyOge2Upgrade(next,base,prior,oldCopy,previous.version);
       } else if (previous.bankId==='ru-8-oge-9') {
         await verifyOge9Upgrade(next,base,prior,oldCopy);
+      } else if (previous.bankId==='lit-8-kapitanskaya-dochka-vi-vii') {
+        assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.ticket-body .task-text')].map((node)=>node.textContent)),
+          ticket.blocks.map(({items})=>items[0].prompt));
+        const updated=await next.eval(async()=>(await import('./js/bank.js')).loadBanks());
+        assert.deepEqual(updated.find(({id})=>id===previous.bankId),prior.banks[0]);
+        assert.ok(updated.some(({id})=>id==='lit-8-kapitanskaya-dochka-viii-ix'));
+        const {sessions,banks}=await parseBackup(oldCopy,updated);
+        assert.deepEqual([sessions,banks],[prior.sessions,prior.banks]);
       }
     }
     console.log('PASS AUD-13 L09: обновление '+previous.version+' → '+version+

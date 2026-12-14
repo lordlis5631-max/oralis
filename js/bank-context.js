@@ -2,10 +2,13 @@ export const literatureSubject='Литература';
 export const russianSubject='Русский язык';
 
 const tarasBulba={name:'Тарас Бульба',author:'Н. В. Гоголь',total:12};
+const kapitanskayaDochka={name:'Капитанская дочка',author:'А. С. Пушкин',total:14};
 const works={
   'lit-7-taras-bulba-iv-v':{...tarasBulba,chapters:['IV','V'],prefix:'TB45-',answer:50},
   'lit-7-taras-bulba-vi-vii':{...tarasBulba,chapters:['VI','VII'],prefix:'TB67-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
-  'lit-8-kapitanskaya-dochka-vi-vii':{name:'Капитанская дочка',author:'А. С. Пушкин',total:14,chapters:['VI','VII'],prefix:'KD67-',answer:50}
+  'lit-8-kapitanskaya-dochka-vi-vii':{...kapitanskayaDochka,chapters:['VI','VII'],prefix:'KD67-',answer:50},
+  'lit-8-kapitanskaya-dochka-viii-ix':{...kapitanskayaDochka,chapters:['VIII','IX'],prefix:'KD89-',answer:60,
+    workId:'lit-8-kapitanskaya-dochka-vi-vii'}
 };
 const chapterNames=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV'];
 export const workInfo=(id)=>Object.hasOwn(works,id)?works[id]:undefined;
@@ -55,6 +58,8 @@ export function literatureRubric(details='',answer) {
     const [,label,criterion,zero]=inline;
     return label==='1 балл'?{full:answer,partial:criterion,zero}:{full:answer,explanation:criterion,zero};
   }
+  const indivisible=/^(Неделимый ответ: 0 или 2 балла\.) 0 баллов: (.+)$/.exec(details);
+  if (indivisible&&answer) return {full:answer,explanation:indivisible[1],zero:indivisible[2]};
   const lines=details.split(/\r?\n/);
   const criterion=(label)=>lines.find((line)=>line.startsWith(label))?.slice(label.length).trim();
   const full=criterion('2 балла:');

@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {adaptBank,combineBanks,parsePublicBank,publicBankFile,publicTicket,sealBank} from '../js/bank.js';
-import {bankChapters,chapterRange,literatureRubric,sameChapters,sessionContext,standardZero,ticketChapters} from '../js/bank-context.js';
+import {bankChapters,chapterRange,literatureRubric,sameChapters,sessionContext,standardZero,ticketChapters,workId} from '../js/bank-context.js';
 import {createSession,selection,transition} from '../js/session.js';
 import {backup,parseBackup,resultsCsv,tables} from '../js/results.js';
 import {files} from '../tools/runtime-files.mjs';
-import {bankFixture,books,catalog,sha256,sourceFile,tarasContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,catalog,sha256,sourceFile,tarasContinuation,kapitanskayaContinuation} from './literature-fixtures.mjs';
 
 const russian=await bankFixture('ru-7-participle');
 const continuation=await bankFixture(tarasContinuation.id);
+const kapitanskaya=await bankFixture(kapitanskayaContinuation.id);
 const inputs=await Promise.all(books.map(async (book)=>({
   ...await bankFixture(book.id),book,poolBytes:await readFile(sourceFile(book,'pool')),
   publicBytes:await readFile(sourceFile(book,'public'))
@@ -19,7 +20,7 @@ const cfg=(bank,pupils)=>({present:pupils.map((p)=>p.id),title:'Синтетич
 
 test('L01: catalogue and source checksums, untouched pairs, wording and semantic labels',()=>{
   const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48]),
-    ['ru-8-oge-2',60],['ru-8-oge-9',60],['ru-7-n-nn',60]];
+    ['ru-8-oge-2',60],['ru-8-oge-9',60],['ru-7-n-nn',60],[kapitanskayaContinuation.id,48]];
   assert.deepEqual(catalog.map(({id,count})=>[id,count]),expected);
   assert.equal(russian.bank.hash,'267ab2f38adadbb2624e8555cc799990757e1e7fdede65a555fce71ff36df91d');
   for (const {bank,raw,book,poolBytes,publicBytes} of inputs) {
@@ -52,25 +53,29 @@ test('L01: catalogue and source checksums, untouched pairs, wording and semantic
   }
 });
 
-test('Taras Bulba VI–VII: exact source, ticket pairs, grading criteria and snapshot integrity',async ()=>{
-  const {meta,bank,raw}=continuation;
-  assert.equal(bank.hash,tarasContinuation.hash);
+for (const [book,input,previous,prefix,grade,expectedPartial] of [
+  [tarasContinuation,continuation,books[0],'TB67-',7,80],
+  [kapitanskayaContinuation,kapitanskaya,books[1],'KD89-',8,60]
+]) test(book.name+' '+chapterRange(book.chapters)+': source, pairs, grading and snapshot integrity',async ()=>{
+  const {meta,bank,raw}=input;
+  assert.equal(bank.hash,book.hash);
+  assert.equal(workId(bank.id),previous.id);
   assert.equal(bank.snapshotVersion,1);
   assert.equal(new Set(catalog.map(({id,version})=>id+'@'+version)).size,catalog.length);
-  assert.deepEqual([bank.grade,bank.version,bank.subject],[7,'2.0.0','Литература']);
+  assert.deepEqual([bank.grade,bank.version,bank.subject],[grade,'2.0.0','Литература']);
   assert.deepEqual([bank.reading,bank.answer],[10,60]);
   assert.deepEqual(bank.grading,{2:'0–1 балл',3:'2 балла',4:'3 балла',5:'4 балла'});
   assert.deepEqual(bank.tickets,raw.tickets);
-  assert.deepEqual(bankChapters(bank),tarasContinuation.chapters);
+  assert.deepEqual(bankChapters(bank),book.chapters);
   assert.equal(bank.tickets.length,48);
 
-  const questions=new Set(),counts={'Глава VI':0,'Глава VII':0};
+  const questions=new Set(),counts=Object.fromEntries(book.chapters.map((chapter)=>['Глава '+chapter,0]));
   let partial=0;
   for (const [i,ticket] of bank.tickets.entries()) {
     const number=String(i+1).padStart(3,'0');
-    assert.deepEqual([ticket.id,ticket.number],['TB67-'+number,number]);
+    assert.deepEqual([ticket.id,ticket.number],[prefix+number,number]);
     assert.deepEqual(ticket.blocks.map((block)=>block.label),['А','Б']);
-    assert.deepEqual(ticket.blocks.map((block)=>block.title).sort(),Object.keys(counts));
+    assert.deepEqual(ticket.blocks.map((block)=>block.title).sort(),Object.keys(counts).sort());
     assert.equal(ticket.lexemes.length,2);
     assert.equal(ticket.family,ticket.lexemes.join(' | '));
     for (const block of ticket.blocks) {
@@ -82,16 +87,22 @@ test('Taras Bulba VI–VII: exact source, ticket pairs, grading criteria and sna
       assert.deepEqual(item.alternatives,['Допускаются равнозначные формулировки.']);
       const rubric=literatureRubric(item.details,item.answer);
       if (rubric.partial) partial++;
-      const one=rubric.partial?'1 балл: '+rubric.partial:'1 балл не предусмотрен: '+rubric.explanation;
+      const one=rubric.partial?'1 балл: '+rubric.partial:book===kapitanskayaContinuation
+        ?rubric.explanation:'1 балл не предусмотрен: '+rubric.explanation;
       assert.equal(one+' 0 баллов: '+rubric.zero,item.details);
       assert.equal(rubric.full,item.answer);
+      assert.deepEqual(publicTicket(ticket).blocks.find(({label})=>label===block.label).items,
+        [{prompt:item.prompt,request:undefined}]);
     }
   }
   assert.equal(questions.size,96);
-  assert.deepEqual(counts,{'Глава VI':48,'Глава VII':48});
-  assert.equal(partial,80);
+  assert.deepEqual(Object.values(counts),[48,48]);
+  assert.equal(partial,expectedPartial);
   assert.throws(()=>adaptBank(meta,{...raw,answer:50}),/неверный состав литературного комплекта/);
   const reusable=await publicBankFile(bank);
+  if (book===kapitanskayaContinuation) {
+    assert.equal(reusable.bank.snapshotHash,'cff2721736b0b841bca2f29c4b1cbb9d3dc7e0a870d892225c3c51a59bcb90ad');
+  }
   assert.deepEqual(await parsePublicBank(JSON.stringify(reusable)),bank);
   assert.equal(combineBanks([bank,reusable.bank]).length,1);
   reusable.bank.tickets[0].blocks[0].items[0].answer+='!';
@@ -100,7 +111,7 @@ test('Taras Bulba VI–VII: exact source, ticket pairs, grading criteria and sna
 });
 
 test('L01 L03: wrong or duplicate chapter, wrong number, and missing ticket are rejected',()=>{
-  for (const {meta,raw} of inputs) {
+  for (const {meta,raw} of [...inputs,continuation,kapitanskaya]) {
     for (const changed of [
       (copy)=>{copy.tickets[0].blocks[1].title=copy.tickets[0].blocks[0].title;},
       (copy)=>{copy.tickets[0].blocks[0].title='Глава I';},
@@ -115,10 +126,10 @@ test('L01 L03: wrong or duplicate chapter, wrong number, and missing ticket are 
 });
 
 test('L04 L05 L08: reserve, clock, 48 unique issues, exhaustion and a round-trip of an unfinished session',async ()=>{
-  for (const {bank,book} of [...inputs,{...continuation,book:tarasContinuation}]) {
+  for (const {bank,book} of [...inputs,{...continuation,book:tarasContinuation},{...kapitanskaya,book:kapitanskayaContinuation}]) {
     const pupils=Array.from({length:bank.grade===8?35:32},(_,i)=>({id:'s'+i,fullName:'Фикстуров Ученик '+i,displayName:'',active:true}));
     const roster={id:'literature-class',name:'7А',students:pupils,archived:false,revision:0,updatedAt:0};
-    assert.deepEqual([bank.reading,bank.answer],[10,book===tarasContinuation?60:50]);
+    assert.deepEqual([bank.reading,bank.answer],[10,books.includes(book)?50:60]);
     assert.deepEqual(bank.grading,{2:'0–1 балл',3:'2 балла',4:'3 балла',5:'4 балла'});
     assert.match(selection(bank,bank.topics,{reading:bank.reading,answer:bank.answer},49),/Уникальных билетов меньше/);
     let s=createSession(roster,bank,cfg(bank,pupils),()=>0.5,0);

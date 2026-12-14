@@ -8,7 +8,7 @@ import {parsePublicBank,sealBank} from '../js/bank.js';
 import {parseBackup} from '../js/results.js';
 import {parseTable} from '../js/roster.js';
 import {readWorkbook} from '../js/workbook.js';
-import {bankFixture,books,sourceFile,tarasContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,sourceFile,tarasContinuation,kapitanskayaContinuation} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const off={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
@@ -190,7 +190,8 @@ async function projectorLayout(chrome,base,screenshots) {
         }
         return results;
       });
-      assert.deepEqual(measured.map(({id})=>id),[...books,tarasContinuation].map(({id})=>id));
+      const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'57-kd89']];
+      assert.deepEqual(measured.map(({id})=>id),[...books,...continuations.map(([book])=>book)].map(({id})=>id));
       for (const row of measured) {
         assert.equal(row.count,48);
         assert.equal(row.over,0,JSON.stringify(row));
@@ -207,9 +208,11 @@ async function projectorLayout(chrome,base,screenshots) {
         }
       }
       if (width===1024||width===1366) {
-        const {id,tallest}=measured.find((row)=>row.id===tarasContinuation.id);
-        await page.eval((id,number)=>window.showLiterature(id,number),id,tallest.number);
-        await shot(page,screenshots,'48-taras-vi-vii-projector-'+width);
+        for (const [book,prefix] of continuations) {
+          const {id,tallest}=measured.find((row)=>row.id===book.id);
+          await page.eval((id,number)=>window.showLiterature(id,number),id,tallest.number);
+          await shot(page,screenshots,prefix+'-projector-'+width);
+        }
       }
     }
     assert.deepEqual(page.issues,[]);
@@ -367,39 +370,42 @@ async function newTicket(page,previous) {
   },'выдача следующего билета');
 }
 
-async function selectTarasContinuation(page,bank) {
+async function selectContinuation(page,bank,book,previous) {
   await subject(page,lit);
-  assert.equal(await val(page,selectWork),books[0].id);
-  assert.deepEqual(await chosenChapters(page),books[0].chapters);
-  await chapter(page,'VI');
+  if (await val(page,selectWork)!==previous.id) await page.value(selectWork,previous.id);
+  assert.deepEqual(await chosenChapters(page),previous.chapters);
+  await chapter(page,book.chapters[0]);
   await visible(page,'Для выбранных глав пока нет готового комплекта');
-  await page.click('Выбрать главы VI–VII');
-  assert.deepEqual(await chosenChapters(page),tarasContinuation.chapters);
+  await page.click('Выбрать главы '+book.chapters.join('–'));
+  assert.deepEqual(await chosenChapters(page),book.chapters);
   assert.equal(await val(page,selectVersion),bank.key);
 }
 
-async function tarasContinuationBrowser(chrome,base,temp,screenshots) {
-  const {bank}=await bankFixture(tarasContinuation.id);
+async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,classId,setupShot,detailShot,offlineShot}) {
+  const {bank}=await bankFixture(book.id);
+  const range=book.chapters.join('–');
+  const previousRange=previous.chapters.join('–');
+  const select=(page)=>selectContinuation(page,bank,book,previous);
   const context=await chrome.context();
   const page=await chrome.tab(context);
-  const directory=join(temp,'taras-vi-vii-downloads');
+  const directory=join(temp,bank.id+'-downloads');
   let firstTicket;
   try {
     await page.size(1366,768);
-    await seedClasses(page,base,{'class-0':2});
+    await seedClasses(page,base,{[classId]:2});
     await page.goto(base+'assessment.html');
-    await page.value(selectClass,'class-0');
-    await selectTarasContinuation(page,bank);
+    await page.value(selectClass,classId);
+    await select(page);
     await visible(page,'Регламент — 10 + 60 с · 70 с на билет');
     await visible(page,'Вопросов: 96 · Билетов: 48');
-    await shot(page,screenshots,'49-taras-vi-vii-setup');
-    await chapter(page,'IV');
+    await shot(page,screenshots,setupShot);
+    await chapter(page,previous.chapters[0]);
     assert.equal(await byLabel(page,'Начать проверочную'),true);
-    await page.click('Выбрать главы IV–V');
-    assert.deepEqual(await chosenChapters(page),books[0].chapters);
+    await page.click('Выбрать главы '+previousRange);
+    assert.deepEqual(await chosenChapters(page),previous.chapters);
     assert.equal(await val(page,answer),'50');
-    await selectTarasContinuation(page,bank);
-    await page.value('input[maxlength="160"]','Синтетическая проверочная по главам VI–VII');
+    await select(page);
+    await page.value('input[maxlength="160"]','Синтетическая проверочная по главам '+range);
     await page.click('Начать проверочную');
     await visible(page,'Вызвать первого ученика');
     const url=await page.eval(()=>location.href);
@@ -445,7 +451,7 @@ async function tarasContinuationBrowser(chrome,base,temp,screenshots) {
     await mkdir(directory,{recursive:true});
     await chrome.api.call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory,browserContextId:context});
     await page.goto(base+'history.html?id='+id);
-    await visible(page,'Литература · Тарас Бульба · Главы VI–VII · v2.0.0 · 10 + 60 с');
+    await visible(page,'Литература · '+book.name+' · Главы '+range+' · v2.0.0 · 10 + 60 с');
     for (const label of ['XLSX','CSV','JSON','Скачать банк для ключей']) await page.click(label);
     const bankFile='oralis-bank-'+bank.id+'-v'+bank.version+'.json';
     await downloadsReady(directory,['oralis-vedomost.xlsx','oralis-vedomost.csv','oralis-session.json',bankFile]);
@@ -457,15 +463,15 @@ async function tarasContinuationBrowser(chrome,base,temp,screenshots) {
     const csvRows=parseTable(await readFile(join(directory,'oralis-vedomost.csv'),'utf8'),';');
     const csv=Object.fromEntries(csvRows[0].map((label,i)=>[label,csvRows.find((row)=>row[1]==='5')[i]]));
     assert.deepEqual([csv.Произведение,csv.Главы,csv['Версия банка'],csv.Билет,csv['Лимит ответа, с']],
-      ['Тарас Бульба','VI–VII','2.0.0',firstTicket.number,'60']);
+      [book.name,range,'2.0.0',firstTicket.number,'60']);
     const workbookContext={ArrayBuffer,Uint8Array};
     runInNewContext(await readFile('vendor/xlsx-0.20.3.js','utf8'),workbookContext);
     const api=workbookContext.XLSX;
-    const book=readWorkbook(api,Uint8Array.from(await readFile(join(directory,'oralis-vedomost.xlsx'))).buffer);
-    const summary=Object.fromEntries(api.utils.sheet_to_json(book.Sheets.Сводка,{header:1}));
-    const gradeRow=api.utils.sheet_to_json(book.Sheets.Ведомость,{header:1}).find((row)=>row[1]===5);
+    const workbook=readWorkbook(api,Uint8Array.from(await readFile(join(directory,'oralis-vedomost.xlsx'))).buffer);
+    const summary=Object.fromEntries(api.utils.sheet_to_json(workbook.Sheets.Сводка,{header:1}));
+    const gradeRow=api.utils.sheet_to_json(workbook.Sheets.Ведомость,{header:1}).find((row)=>row[1]===5);
     assert.deepEqual([summary.Главы,summary['Версия банка'],summary['Лимит ответа, с'],gradeRow[3]],
-      ['VI–VII','2.0.0',60,firstTicket.number]);
+      [range,'2.0.0',60,firstTicket.number]);
     assert.deepEqual(page.issues,[]);
   } finally {await page.close();}
 
@@ -474,19 +480,22 @@ async function tarasContinuationBrowser(chrome,base,temp,screenshots) {
     await phone.size(390,844,true);
     await phone.goto(base+'keys.html');
     await openSelectors(phone);
-    await selectTarasContinuation(phone,bank);
+    await select(phone);
     await keyNumber(phone,firstTicket.number,firstTicket);
     await phone.click('Подробно');
     for (const {items:[item]} of firstTicket.blocks) {
       await visible(phone,item.prompt);
       await visible(phone,item.alternatives[0]);
     }
-    for (const ticket of bank.tickets) await keyNumber(phone,ticket.number,ticket);
-    const indivisible=bank.tickets.find((ticket)=>ticket.blocks.some(({items:[item]})=>item.details.startsWith('1 балл не предусмотрен')));
+    await checkContinuationKeys(phone,bank,true);
+    const indivisible=bank.tickets.find((ticket)=>ticket.blocks.some(({items:[item]})=>!item.details.startsWith('1 балл:')));
     await keyNumber(phone,indivisible.number,indivisible);
-    await visible(phone,'1 балл не предусмотрен — ответ содержит один неделимый смысл.');
-    await visible(phone,'0 баллов — нет верного ответа.');
-    await shot(phone,screenshots,'50-taras-vi-vii-keys-detail-390',true);
+    await visible(phone,'1 балл не предусмотрен');
+    await shot(phone,screenshots,detailShot,true);
+    await phone.eval(()=>{document.querySelector('.key-import').open=true;});
+    await phone.upload('.key-import input[type=file]',join(directory,'oralis-bank-'+bank.id+'-v'+bank.version+'.json'));
+    await visible(phone,'Версия банка доступна на этом устройстве');
+    assert.deepEqual((await read(phone)).banks,[bank]);
     await until(()=>phone.eval(()=>!!navigator.serviceWorker.controller),'готовность к офлайн');
     await phone.call('Network.emulateNetworkConditions',off);
     await phone.size(360,640,true);
@@ -494,12 +503,43 @@ async function tarasContinuationBrowser(chrome,base,temp,screenshots) {
     await visible(phone,'Офлайн · готово');
     assert.equal(await val(phone,selectVersion),bank.key);
     await phone.click('Кратко');
-    await keyNumber(phone,'024',bank.tickets[23]);
-    assert.ok(await phone.eval(()=>document.querySelectorAll('.key-card [data-points="1"]').length===2));
-    await shot(phone,screenshots,'51-taras-vi-vii-keys-offline-360',true);
+    await checkContinuationKeys(phone,bank,false);
+    await keyNumber(phone,indivisible.number,indivisible);
+    await shot(phone,screenshots,offlineShot,true);
     assert.deepEqual(phone.issues,[]);
   } finally {await phone.close();}
-  console.log('PASS «Тарас Бульба» VI–VII: выбор отдельного комплекта, фазы 10 → 60, оценка, отложение, восстановление, XLSX/CSV/JSON, снимок и 48 мобильных ключей');
+  console.log('PASS «'+book.name+'» '+range+': выбор пары, 10 → 60, оценка, отложение, восстановление, XLSX/CSV/JSON, импорт снимка и 96 отображений ключей');
+}
+
+async function checkContinuationKeys(page,bank,detailed) {
+  const failures=await page.eval(async(bank,detailed)=>{
+    const {literatureRubric,standardZero}=await import('./js/bank-context.js');
+    const input=document.querySelector('#ticket-lookup');
+    const failures=[];
+    for (const ticket of bank.tickets) {
+      input.value=ticket.number;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      const card=document.querySelector('.key-card');
+      const rows=[...card.querySelectorAll('.literature-key')];
+      const valid=rows.length===2&&rows.every((row,index)=>{
+        const [item]=ticket.blocks[index].items;
+        const rubric=literatureRubric(item.details,item.answer);
+        const text=(points)=>row.querySelector('[data-points="'+points+'"]')?.textContent;
+        const one=rubric.partial?'1 балл — '+rubric.partial:
+          '1 балл не предусмотрен'+(detailed&&rubric.explanation?' — '+rubric.explanation:'');
+        return text(2)?.includes(item.answer)&&text(1)===one&&
+          text(0)===(detailed||rubric.zero!==standardZero?'0 баллов — '+rubric.zero:undefined)&&
+          (detailed?row.querySelector('.key-prompt')?.textContent===item.prompt&&
+            item.alternatives.every((alt)=>row.textContent.includes(alt)):!row.querySelector('.key-prompt'));
+      });
+      if (!valid||card.querySelector('.ticket-number').textContent!=='Билет '+ticket.number||
+        card.querySelector('.pill').textContent!=='v'+bank.version||document.documentElement.scrollWidth>innerWidth) {
+        failures.push(ticket.number);
+      }
+    }
+    return failures;
+  },bank,detailed);
+  assert.deepEqual(failures,[]);
 }
 
 async function runClass(page,base,screenshots,{bank,count,classId,name},offline) {
@@ -689,6 +729,9 @@ export async function literatureBrowser(chrome,base,temp,screenshots,{uiOnly=fal
   await setup(chrome,base,screenshots);
   await projectorLayout(chrome,base,screenshots);
   await mobileKeys(chrome,base,temp,screenshots);
-  await tarasContinuationBrowser(chrome,base,temp,screenshots);
+  await continuationBrowser(chrome,base,temp,screenshots,{book:tarasContinuation,previous:books[0],classId:'class-0',
+    setupShot:'49-taras-vi-vii-setup',detailShot:'50-taras-vi-vii-keys-detail-390',offlineShot:'51-taras-vi-vii-keys-offline-360'});
+  await continuationBrowser(chrome,base,temp,screenshots,{book:kapitanskayaContinuation,previous:books[1],classId:'class-2',
+    setupShot:'57-kd89-setup',detailShot:'57-kd89-keys-detail-390',offlineShot:'57-kd89-keys-offline-360'});
   if (!uiOnly) await classrooms(chrome,base,temp,screenshots);
 }
