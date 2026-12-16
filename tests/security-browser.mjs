@@ -228,6 +228,7 @@ async function servicePanel(chrome,base,shots) {
       await page.goto(base+route);
       await waitText(page,'Готово офлайн');
       verify(await measure(),true,route);
+      if (route==='keys.html') await page.screenshot(join(shots,'59-footer-keys-1366.png'));
     }
     await page.goto(base);
     await page.eval(()=>document.querySelector('.footer').scrollIntoView({block:'end'}));

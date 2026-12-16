@@ -33,6 +33,7 @@ ol.task-text {padding-left:1.35em}
 .scroll-hint {padding-bottom:8px;color:var(--text-secondary);font-size:.875rem}
 .key-page {max-width:660px;margin:auto;padding:0 16px 24px}
 .key-page .footer {width:100%;margin-top:12px;padding-bottom:0}
+@media(min-width:760px) {.key-page .footer {width:max-content;max-width:calc(100% + 48px);margin-inline:0}}
 .key-top {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:54px;border-bottom:1px solid var(--border);margin-bottom:12px}
 #ticket-lookup {min-height:50px;font-size:1.2rem}
 .key-page .key-main {gap:12px}
