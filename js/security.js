@@ -28,7 +28,7 @@ export function settings() {
       typeof state.remember!=='boolean'||!idleOptions.includes(state.idle)||
       !Number.isInteger(state.failures)||state.failures<0||state.failures>attemptsAllowed||
       !Number.isSafeInteger(state.retryAt)||state.retryAt<0) {
-    throw new Error('Настройки безопасности повреждены. Используйте процедуру сброса из руководства Oralis.');
+    throw new Error('Настройки безопасности повреждены. Обратитесь к преподавателю.');
   }
   return state;
 }

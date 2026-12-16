@@ -3,7 +3,6 @@ import {bankContext,chapterLabel,contextCaption,literatureRubric,literatureSubje
 import {bankPicker} from './bank-picker.js';
 import {h,btn,row,card,field,input,logo,muted,notice} from './ui.js';
 import {localGet,localSet,saveBank} from './storage.js';
-import {appVersion} from './offline.js';
 
 function promptText({prompt,request}) {
   return request?prompt+' — '+request:prompt;
@@ -110,7 +109,7 @@ export function keyBody(ticket,bank,mode='brief') {
       Object.entries(bank.grading).map(([grade,text])=>h('p',{},h('strong',{},grade+' — '),text))));
 }
 
-export function lookup(banks,mobile,offline,db) {
+export function lookup(banks,mobile,db) {
   let mode=!mobile||localGet('keys-mode')==='detail'?'detail':'brief';
   let importing=false;
   const output=h('div',{class:'stack','aria-live':'polite'});
@@ -186,10 +185,9 @@ export function lookup(banks,mobile,offline,db) {
   render();
   const bankControls=mobile?h('details',{class:'bank-disclosure',open:picker.current.bank?null:''},
     h('summary',{},bankCaption),picker.node):picker.node;
-  return [mobile&&h('header',{class:'key-top'},logo(),offline),
+  return [mobile&&h('header',{class:'key-top'},logo()),
     h('div',{class:mobile?'key-main stack':'stack'},
-      mobile?h('div',{class:'row between'},h('h1',{},'Ключи к билетам'),
-        h('small',{class:'muted','data-app-version':appVersion},'Oralis '+appVersion)):h('h1',{},'Банк билетов'),
+      h('h1',{},mobile?'Ключи к билетам':'Банк билетов'),
       h('section',{class:mobile?'card key-search':'card'},bankControls,!mobile&&meta,
         mobile?h('div',{class:'key-input-row'},field('Номер билета',number),clear):field('Номер билета',number),
         mobile?h('div',{class:'key-toolbar'},row(prev,next),h('div',{class:'row key-modes',role:'group','aria-label':'Режим ключей'},modeButtons)):row(prev,next,clear)),

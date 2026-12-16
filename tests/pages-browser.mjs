@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {cp,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {browser,until,unlockFixture} from './chromium.mjs';
+import {browser,enterPin,fixturePin,until,unlockFixture} from './chromium.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
 import {parseBackup} from '../js/results.js';
@@ -340,39 +340,73 @@ async function previousBuild(temp,previous) {
   return join(source,'dist');
 }
 
-async function verifySecurityCacheUpdate(chrome,base,publish) {
+async function verifySecurityUpgrade(chrome,base,previous,publish) {
   const context=await chrome.context();
   const old=await chrome.tab(context);
   let next;
   const securityRecord=(page)=>page.eval(()=>localStorage.getItem('oralis-security-v1'));
+  const personalPin='50241673';
   try {
-    await old.goto(base+'backup.html');
+    await old.goto(base+'backup.html#security');
     await until(()=>controlsPage(old),'контроллер до обновления');
+    assert.equal(await clientVersion(old),'Oralis '+previous.version);
+    await old.eval(()=>{document.querySelector('#security details').open=true;});
+    await old.value('#current-pin',fixturePin);
+    await old.value('#new-pin',personalPin);
+    await old.value('#confirm-pin',personalPin);
+    await old.click('Изменить PIN-код');
+    await contains(old,'PIN-код обновлён');
+    await old.eval(()=>{document.querySelector('#remember-option').checked=true;});
     await old.value('#idle-lock','60');
     await old.click('Сохранить настройки входа');
     await contains(old,'Настройки входа сохранены');
-    const before=await securityRecord(old);
-    assert.equal(JSON.parse(before).idle,60);
-    assert.equal(JSON.parse(before).remember,true);
-    const previous=await old.eval(()=>caches.keys());
+    const priorSecurity=await securityRecord(old);
+    assert.equal(JSON.parse(priorSecurity).idle,60);
+    assert.equal(JSON.parse(priorSecurity).remember,true);
+    const ids=await seedPrevious(old,previous);
+    const priorData=await readData(old);
+    assert.equal(priorData.sessions.length,3);
+    const [priorCache]=await old.eval(()=>caches.keys());
     publish();
     await old.eval(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
-    await until(()=>old.eval(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),'ожидающий worker с PIN');
+    await until(()=>old.eval(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),'обновление ожидает закрытия прежней версии');
     await old.close();
-    next=await chrome.tab(context);
-    await next.goto(base+'backup.html#security',true,false);
-    await until(()=>next.eval(async (previous)=>{
-      const names=await caches.keys();
-      return names.length===1&&names[0]!==previous&&!!navigator.serviceWorker.controller;
-    },previous[0]),'новый кэш после защищённой версии');
-    await contains(next,'Безопасность');
-    assert.equal(await securityRecord(next),before);
+    await until(async()=>{
+      const probe=await chrome.tab(context);
+      try {
+        await probe.goto(base+'backup.html#security',true,false);
+        const cache=await probe.eval(()=>caches.keys());
+        if (await clientVersion(probe)==='Oralis '+version&&cache.length===1&&cache[0]!==priorCache) {
+          next=probe;
+          return true;
+        }
+        return false;
+      } finally {if (probe!==next) await probe.close();}
+    },'запомненный вход после замены кэша '+previous.version+' → '+version,15000);
+    await until(()=>controlsPage(next),'новый контроллер');
+    assert.equal(await securityRecord(next),priorSecurity);
     assert.equal(await next.eval(()=>!!document.querySelector('#remember-option:checked')),true);
     assert.equal(await next.eval(()=>document.querySelector('#idle-lock').value),'60');
+    assert.deepEqual(await readData(next),priorData);
+    await next.call('Network.emulateNetworkConditions',offline);
+    await next.goto(base+'history.html?id='+ids.closed,true,false);
+    assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
+    await next.goto(base+'keys.html',true,false);
+    await contains(next,'Офлайн · готово');
+    await next.click('Заблокировать');
+    await until(()=>next.eval(()=>!!document.querySelector('#unlock-pin')),'блокировка с новым кэшем');
+    assert.equal(await next.eval(()=>document.querySelector('.pin-screen details')),null);
+    await enterPin(next,fixturePin,false);
+    await contains(next,'Неверный PIN-код');
+    await enterPin(next,personalPin,true);
+    await contains(next,'Ключи к билетам');
+    assert.deepEqual(await readData(next),priorData);
+    assert.deepEqual(next.issues,[]);
   } finally {
+    await old.close().catch(()=>{});
     await next?.close();
   }
-  console.log('PASS PIN: повторное обновление кэша сохранило контрольный хеш, запоминание и интервал блокировки');
+  console.log('PASS PIN: '+previous.version+' → '+version+' сохранило запомненный вход, изменённый PIN, интервал блокировки, классы и три вида опросов');
 }
 
 const [mode,rawUrl]=process.argv.slice(2);
@@ -400,11 +434,10 @@ try {
       await verifyUpgrade(chrome,base,previous,()=>{root=current;});
     }
     await verifySite(chrome,base);
-    const nextBuild=join(temp,'next-pin-cache');
-    await cp(current,nextBuild,{recursive:true});
-    const sw=join(nextBuild,'sw.js');
-    await writeFile(sw,(await readFile(sw,'utf8')).replace(/^const RELEASE = "[a-f0-9]{20}";/,'const RELEASE = "local-test-pin-update";'));
-    await verifySecurityCacheUpdate(chrome,base,()=>{root=nextBuild;});
+    const secured={version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae',
+      active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
+    root=await previousBuild(temp,secured);
+    await verifySecurityUpgrade(chrome,base,secured,()=>{root=current;});
   }
 } finally {
   await chrome?.stop();

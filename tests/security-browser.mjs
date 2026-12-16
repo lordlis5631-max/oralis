@@ -21,7 +21,7 @@ const assertGate=async (page)=>{
   assert.ok(await page.eval(()=>{
     const pin=document.getElementById('unlock-pin');
     return pin?.type==='password'&&pin.inputMode==='numeric'&&pin.maxLength===8&&
-      !document.querySelector('nav,#ticket-lookup,.ticket-body,table,#security');
+      !document.querySelector('nav,#ticket-lookup,.ticket-body,table,#security,.pin-screen details');
   }));
 };
 const expireIdle=(page)=>page.eval(()=>localStorage.setItem('oralis-security-activity-v1',String(Date.now()-16*60000)));
@@ -36,7 +36,7 @@ async function auth(chrome,base,shots) {
       await assertGate(page);
     }
     await page.size(1366,768);
-    await page.screenshot(join(shots,'58-pin-desktop.png'));
+    await page.screenshot(join(shots,'59-pin-desktop.png'));
     await installFixturePin(page);
     for(let i=0;i<5;i++) {
       await enterPin(page,'00000000',false);
@@ -74,8 +74,9 @@ async function auth(chrome,base,shots) {
       await waitText(second,'Ключи к билетам');
       assert.equal(await locked(second),false);
       await page.goto(base+securityRoute,true,false);
+      assert.equal(await page.eval(()=>document.querySelectorAll('#security details').length),1);
       await page.eval(()=>{document.querySelector('#security details').open=true;});
-      await page.screenshot(join(shots,'58-pin-settings.png'),true);
+      await page.screenshot(join(shots,'59-pin-settings.png'),true);
       const enterNew=async(confirmation)=>{
         await page.value('#current-pin',fixturePin);
         await page.value('#new-pin',changedPin);
@@ -89,7 +90,7 @@ async function auth(chrome,base,shots) {
       await waitText(page,'PIN-код обновлён');
       assert.deepEqual(await read(page),before);
       await until(()=>locked(second),'отзыв доступа в другой вкладке');
-      await second.screenshot(join(shots,'58-pin-mobile-360.png'));
+      await second.screenshot(join(shots,'59-pin-mobile-360.png'));
       await enterPin(second,fixturePin,false);
       await waitText(second,'Неверный PIN-код');
       await enterPin(second,changedPin,false);
@@ -188,9 +189,93 @@ async function assessment(chrome,base) {
   }finally{await other.close();await page.close();}
 }
 
+async function servicePanel(chrome,base,shots) {
+  const context=await chrome.context();
+  const page=await chrome.tab(context);
+  const actions='.footer .footer-action';
+  const measure=()=>page.eval((actions)=>{
+    const nodes=[...document.querySelectorAll(actions)];
+    const properties=['fontFamily','fontSize','fontWeight','lineHeight','minHeight','padding','borderRadius','color','textDecorationLine'];
+    const footer=document.querySelector('.footer');
+    const badge=footer.querySelector('.pill');
+    const boxes=[...footer.children].map((node)=>node.getBoundingClientRect().toJSON());
+    const text=document.createRange();
+    text.selectNodeContents(badge);
+    return {
+      labels:nodes.map((node)=>node.textContent),
+      styles:nodes.map((node)=>properties.map((property)=>getComputedStyle(node)[property])),
+      boxes, text:text.getBoundingClientRect().toJSON(),
+      overflow:document.documentElement.scrollWidth>innerWidth,
+      green:badge.classList.contains('success')&&badge.textContent==='Готово офлайн'
+    };
+  },actions);
+  const center=(rect)=>rect.top+rect.height/2;
+  const verify=({labels,styles,boxes,text,overflow,green},desktop,route)=>{
+    assert.deepEqual(labels,['Резервное копирование','Безопасность','Заблокировать']);
+    assert.deepEqual(styles,[styles[0],styles[0],styles[0]]);
+    assert.equal(styles[0].at(-1),'none');
+    assert.equal(overflow,false);
+    assert.equal(green,true);
+    assert.ok(Math.abs(center(boxes[1])-center(text))<=2,'текст по центру индикатора');
+    assert.ok(boxes.slice(2).every(({height})=>height===44));
+    if (desktop) assert.ok(boxes.every((box)=>Math.abs(center(box)-center(boxes[0]))<1),
+      'единая ось панели на '+(route||'главной')+': '+JSON.stringify(boxes.map(({width,top,height})=>({width,top,height}))));
+    else assert.ok(center(boxes[0])<center(boxes.at(-1)),'перенос кнопок на узкой странице');
+  };
+  try {
+    await page.size(1366,768);
+    for (const route of ['', 'classes.html','assessment.html','bank.html','history.html','backup.html','keys.html']) {
+      await page.goto(base+route);
+      await waitText(page,'Готово офлайн');
+      verify(await measure(),true,route);
+    }
+    await page.goto(base);
+    await page.eval(()=>document.querySelector('.footer').scrollIntoView({block:'end'}));
+    await page.screenshot(join(shots,'59-footer-desktop-1366.png'));
+    for (const label of (await measure()).labels) {
+      const [x,y]=await page.eval((actions,label)=>{
+        const target=[...document.querySelectorAll(actions)].find((node)=>node.textContent===label);
+        const rect=target.getBoundingClientRect();
+        return [rect.left+rect.width/2,rect.top+rect.height/2];
+      },actions,label);
+      await page.call('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+      await until(()=>page.eval((actions,label)=>{
+        const node=document.querySelector(actions+':hover');
+        return node?.textContent===label&&getComputedStyle(node).backgroundColor==='rgb(238, 241, 255)';
+      },actions,label),'общий фон наведения для '+label);
+    }
+    await page.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
+    await page.eval(()=>document.querySelector('.footer .footer-action').focus());
+    await page.key('Tab','Tab',8); // Shift+Tab moves out of the panel so all three actions can be tested in sequence.
+    for (const label of (await measure()).labels) {
+      await page.key('Tab');
+      assert.ok(await page.eval((actions,label)=>{
+        const node=document.activeElement;
+        return node.matches(actions+':focus-visible')&&node.textContent===label&&getComputedStyle(node).outlineWidth==='3px';
+      },actions,label),'видимый клавиатурный фокус для '+label);
+    }
+    await page.screenshot(join(shots,'59-footer-focus-1366.png'));
+
+    for (const width of [320,360,390]) {
+      await page.size(width,760,true);
+      for (const route of ['', 'keys.html']) {
+        await page.goto(base+route);
+        verify(await measure(),false);
+        if (width===360) {
+          await page.eval(()=>document.querySelector('.footer').scrollIntoView({block:'end'}));
+          await page.screenshot(join(shots,route?'59-footer-keys-360.png':'59-footer-home-360.png'));
+        }
+      }
+    }
+    assert.deepEqual(page.issues,[]);
+  } finally {await page.close();}
+}
+
 export async function securityBrowser(chrome,base,shots) {
   await auth(chrome,base,shots);
   await assessment(chrome,base);
+  await servicePanel(chrome,base,shots);
   console.log('PASS PIN: прямые маршруты, вход, неверные коды, задержка, Enter, запоминание, новый PIN, сброс, офлайн');
   console.log('PASS PIN: автоматическая блокировка не прерывает ответ, ручная сохраняет паузу и отзыв доступа во вкладках');
+  console.log('PASS панель: семь страниц, выравнивание, перенос 320–390 px, индикатор офлайн, наведение и клавиатурный фокус');
 }

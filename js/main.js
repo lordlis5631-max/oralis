@@ -25,7 +25,8 @@ async function activeAssessment() {
 
 function footer() {
   return h('footer',{class:'footer'},h('span',{'data-app-version':appVersion},'Oralis '+appVersion),badge,
-    h('a',{href:'./backup.html'},'Резервное копирование'),h('a',{href:'./backup.html#security'},'Безопасность'),lockButton(gate));
+    link('Резервное копирование','./backup.html','footer-action'),link('Безопасность','./backup.html#security','footer-action'),
+    lockButton(gate,'footer-action'));
 }
 function dashboard(data) {
   const unfinished=data.sessions.filter(canContinue).sort((a,b)=>Number(isLive(b))-Number(isLive(a))||b.updatedAt-a.updatedAt);
@@ -86,8 +87,7 @@ async function start() {
     const all=combineBanks(banks,await Promise.all(data.banks.map((bank)=>sealBank(bank))));
     if (page==='keys.html') {
       root.className='key-page';
-      root.replaceChildren(...lookup(all,true,badge,db).filter(Boolean),
-        h('div',{class:'row key-security'},link('Безопасность','./backup.html#security','quiet'),lockButton(gate)));
+      root.replaceChildren(...lookup(all,true,db),footer());
     } else root.replaceChildren(...frame(page,[error&&notice(error.message,'danger'),lookup(all,false)],footer()));
     return;
   }

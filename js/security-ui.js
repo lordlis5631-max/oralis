@@ -4,7 +4,6 @@ import {authorized,changePin,idleExpired,idleOptions,revoke,securityKey,setOptio
 const pinField=(id,autocomplete='off')=>input('',{id,type:'password',inputmode:'numeric',maxlength:8,
   pattern:'[0-9]{8}',autocomplete,required:''});
 const errorText=(error)=>error?.message||'Не удалось открыть настройки безопасности.';
-const resetHelp='Для сброса забытого PIN-кода удалите только записи oralis-security-v1 и oralis-security-activity-v1 в локальном хранилище сайта и запись oralis-security-tab-v1 в хранилище сеанса. Закройте вкладки Oralis, снова откройте приложение и введите первоначальный PIN-код.';
 
 function lockScreen(root,badge,begin) {
   document.title='Вход · Oralis';
@@ -47,7 +46,7 @@ function lockScreen(root,badge,begin) {
   });
   root.replaceChildren(h('main',{class:'pin-screen',id:'main'},card(
     h('div',{class:'row pin-header'},h('img',{src:'./oralis.svg',alt:'',width:32,height:32}),h('strong',{},'Oralis'),badge),
-    h('h1',{},'Вход в Oralis'),form,h('details',{},h('summary',{},'Не помню PIN-код'),muted(resetHelp)))));
+    h('h1',{},'Вход в Oralis'),form)));
   update();
   const countdown=setInterval(update,1000);
 }
@@ -140,10 +139,10 @@ export function securityGate(root,badge,{activeAssessment,start}) {
   };
 }
 
-export function lockButton(gate) {
+export function lockButton(gate,kind='quiet') {
   return btn('Заблокировать',()=>void gate.lock().catch((error)=>{
     modal('Не удалось заблокировать Oralis',notice(errorText(error),'danger'),()=>null);
-  }),'quiet');
+  }),kind);
 }
 
 export function securitySettings(gate) {
@@ -184,7 +183,7 @@ export function securitySettings(gate) {
       catch(error){close();feedback.replaceChildren(notice(errorText(error),'danger'));}
     },'danger')),'quiet');
   const panel=card(h('h2',{},'Безопасность'),options,h('details',{},h('summary',{},'Изменение PIN-кода'),credentials),
-    row(lockButton(gate),reset),h('details',{},h('summary',{},'Как сбросить забытый PIN-код'),muted(resetHelp)));
+    row(lockButton(gate),reset));
   panel.id='security';
   return panel;
 }
