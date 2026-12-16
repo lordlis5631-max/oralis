@@ -12,6 +12,12 @@
 }
 * {box-sizing:border-box}
 [hidden] {display:none!important}
+.pin-screen {min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+.pin-screen>.card {width:min(100%,440px)}
+.pin-header {margin-bottom:12px}
+#security {scroll-margin-top:16px}
+#security form {max-width:460px}
+.key-security {margin-top:12px}
 body {margin:0;background:var(--bg);color:var(--text);font:1rem/1.5 var(--font-ui);overflow-wrap:anywhere}
 h1,h2,h3,p {margin:0}
 h1 {font-size:clamp(1.75rem,4vw,2rem);line-height:1.2;letter-spacing:-.025em}

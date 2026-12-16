@@ -5,6 +5,7 @@ import {projector,neutral,privacyWarning} from './projector.js';
 import {tick,readClock,clockText} from './timer.js';
 import {backup,download} from './results.js';
 import {studentLabels} from './student-names.js';
+import {lockButton} from './security-ui.js';
 
 const debounce=420;
 const focusedEditor=()=>!!document.activeElement?.closest('input,textarea,select,[contenteditable]');
@@ -22,7 +23,7 @@ function holdLock(name) {
   });
 }
 
-export async function assessmentPage(root,db,initial,bank) {
+export async function assessmentPage(root,db,initial,bank,security) {
   if (!bank) {root.replaceChildren(neutral('Снимок банка недоступен','Восстановите сеанс из резервной копии.',link('История',historyUrl(initial.id))));return;}
   if (!await holdLock('oralis-assessment')) {
     root.replaceChildren(neutral('Проверочная открыта в другой вкладке','Закройте другую вкладку и повторите открытие здесь.',
@@ -47,8 +48,14 @@ export async function assessmentPage(root,db,initial,bank) {
   let fullscreenEntered=false;
   let rememberedScroll=0;
   let restoreScroll=false;
+  let securityClosing=false;
   const held=new Set();
 
+  security?.prepare(async ()=>{
+    securityClosing=true;
+    await running;
+    if (s.state==='active'&&!error) await act({type:'pause',reason:'Блокировка приложения'},'pause');
+  });
   const elapsed=()=>Math.max(0,performance.now()-anchor);
   async function auditSnapshot() {
     try {
@@ -84,6 +91,7 @@ export async function assessmentPage(root,db,initial,bank) {
     if (s.blocked && !['saved','gate','blank'].includes(view) && canContinue(s)) view='exhausted';
     if (view==='ticket' && s.state==='active' && currentAttempt(s)) {
       projected=projector(s,bank,{pause:()=>act({type:'pause',reason:'Пауза'},'pause'),replace:()=>replace(),defer:()=>act({type:'defer'},'ticket'),
+        lock:security&&lockButton(security),
         fullscreen,menu:()=>act({type:'pause',reason:'Меню учителя'},'gate'),grade:mark});
       mount(projected.node);
       if (restoreScroll) {window.scrollTo(0,rememberedScroll);restoreScroll=false;}
@@ -128,7 +136,7 @@ export async function assessmentPage(root,db,initial,bank) {
       view==='blank'?btn('Вернуть экран',()=>{view='pause';show();},'primary'):
         btn(view==='ready'?'Вызвать первого ученика':'Продолжить ответ',()=>resume(),'primary'),
       view!=='blank'&&btn('Меню учителя',()=>{view='gate';show();}),
-      view!=='blank'&&btn('Полный экран',fullscreen)));
+      view!=='blank'&&btn('Полный экран',fullscreen),security&&lockButton(security)));
   }
   function confirmWithdrawal() {
     modal('Продолжить текущий ответ?',muted('Подтвердите, что ученик может самостоятельно продолжить работу с прежним условием. Таймер возобновится с сохранённого остатка.'),(close)=>
@@ -166,13 +174,13 @@ export async function assessmentPage(root,db,initial,bank) {
     }
   }
   async function act(command,nextView=view) {
-    if (error||queued) return false;
+    if (error||queued||securityClosing&&command.type!=='pause') return false;
     if (running) {
       if (runningType!=='checkpoint') return false;
       queued=true;
       await running;
       queued=false;
-      if (error) return false;
+      if (error||securityClosing&&command.type!=='pause') return false;
     }
     let next;
     const timestamp=performance.now();
@@ -255,7 +263,7 @@ export async function assessmentPage(root,db,initial,bank) {
         btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную')),
         btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger'),
         s.results.some((r)=>r.supersededAt===null)&&!s.correction&&btn('Отменить последнюю отметку',()=>act({type:'undo'},'admin')),
-        btn('Скачать сеанс JSON',auditSnapshot))),
+        btn('Скачать сеанс JSON',auditSnapshot),security&&lockButton(security))),
       correction,a&&!s.blocked&&h('div',{class:'grid'},
         card(h('h2',{},'Текущий ответ'),field('Причина замены',replacement),
           row(btn('Заменить билет',()=>void replacePaused(replacement.value),'primary'),
@@ -266,7 +274,7 @@ export async function assessmentPage(root,db,initial,bank) {
   }
   async function replacePaused(reason) { await act({type:'replace',reason,fromPause:true},'ticket'); }
   function hotkey(event) {
-    if (event.repeat||focusedEditor()||document.querySelector('dialog[open]')||view==='admin'||error) return;
+    if (securityClosing||event.repeat||focusedEditor()||document.querySelector('dialog[open]')||view==='admin'||error) return;
     const code=event.code||event.key;
     if (held.has(code)) return;
     const digit=/^(?:Digit|Numpad)?([2-5])$/.exec(code);
@@ -304,7 +312,7 @@ export async function assessmentPage(root,db,initial,bank) {
   });
   window.addEventListener('resize',()=>projected?.measure());
   function checkpoint() {
-    if (projected&&!error&&!running&&!queued&&s.state==='active') void act({type:'checkpoint'},'ticket');
+    if (!securityClosing&&projected&&!error&&!running&&!queued&&s.state==='active') void act({type:'checkpoint'},'ticket');
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
   window.addEventListener('pagehide',checkpoint);

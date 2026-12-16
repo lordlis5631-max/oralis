@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
+import {cp,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {browser,until} from './chromium.mjs';
+import {browser,until,unlockFixture} from './chromium.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
 import {parseBackup} from '../js/results.js';
@@ -19,7 +19,8 @@ const previousReleases=[
   {version:'1.1.2',revision:'26af8771f63c4e8e8318cbda487e996779999ca6',active:true,bankId:'ru-8-oge-2'},
   {version:'1.1.3',revision:'7b680073179ff7504574e4d71edb0d73ff5a2d05',active:true,bankId:'ru-8-oge-2'},
   {version:'1.1.4',revision:'91fc0437bbd9121e190f6319a8954324e08cb031',active:true,bankId:'ru-8-oge-9'},
-  {version:'1.1.5',revision:'cb67731a6d17c5b50739dcab21ebd846242b0d25',active:true,bankId:'lit-8-kapitanskaya-dochka-vi-vii'}
+  {version:'1.1.5',revision:'cb67731a6d17c5b50739dcab21ebd846242b0d25',active:true,bankId:'lit-8-kapitanskaya-dochka-vi-vii'},
+  {version:'1.1.6',revision:'036748818f594591e6c0812e9faa76a576c9368d',active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'}
 ];
 const pages=[
   ['', 'Проверочные'],['classes.html','Классы'],['assessment.html','Новая проверочная'],
@@ -226,6 +227,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     await old.goto(base);
     await until(()=>controlsPage(old),'SW версии '+previous.version);
     assert.equal(await clientVersion(old),'Oralis '+previous.version);
+    assert.equal(await old.eval(()=>localStorage.getItem('oralis-security-v1')),null);
     const ids=await seedPrevious(old,previous);
     const prior=await readData(old);
     assert.equal(prior.sessions.length,previous.active?3:2);
@@ -255,13 +257,25 @@ async function verifyUpgrade(chrome,base,previous,publish) {
     await until(async ()=>{
       const probe=await chrome.tab(context);
       try {
-        await probe.goto(base);
+        await probe.goto(base,true,false);
         const cache=await probe.eval(()=>caches.keys());
-        if (await clientVersion(probe)==='Oralis '+version&&cache.length===1&&cache[0]!==priorCache[0]) {next=probe;return true;}
+        if (await probe.eval(()=>!!document.querySelector('#unlock-pin'))&&cache.length===1&&cache[0]!==priorCache[0]) {
+          next=probe;
+          return true;
+        }
       } finally {if (probe!==next) await probe.close();}
       return false;
     },'активация версии '+version,15000);
     await until(()=>controlsPage(next),'контроллер новой версии');
+    assert.equal(await next.eval(()=>localStorage.getItem('oralis-security-v1')),null);
+    await next.goto(base+'history.html?id='+ids.closed,true,false);
+    assert.ok(await next.eval(()=>!!document.querySelector('#unlock-pin')&&!document.querySelector('.history-list,table,nav')));
+    await unlockFixture(next);
+    await contains(next,'Проверка обновления, завершённая');
+    assert.equal(await clientVersion(next),'Oralis '+version);
+    assert.deepEqual(await readData(next),prior);
+    console.log('PASS PIN: после обновления с '+previous.version+' первый вход обязателен, классы и опросы сохранены');
+    await next.goto(base);
     await contains(next,'Проверка обновления, незавершённая');
     await next.goto(base+'history.html?id='+ids.closed);
     await contains(next,'Проверка обновления, завершённая');
@@ -300,7 +314,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
         await verifyOge2Upgrade(next,base,prior,oldCopy,previous.version);
       } else if (previous.bankId==='ru-8-oge-9') {
         await verifyOge9Upgrade(next,base,prior,oldCopy);
-      } else if (previous.bankId==='lit-8-kapitanskaya-dochka-vi-vii') {
+      } else if (previous.bankId?.startsWith('lit-8-kapitanskaya-dochka-')) {
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.ticket-body .task-text')].map((node)=>node.textContent)),
           ticket.blocks.map(({items})=>items[0].prompt));
         const updated=await next.eval(async()=>(await import('./js/bank.js')).loadBanks());
@@ -324,6 +338,41 @@ async function previousBuild(temp,previous) {
   execFileSync('tar',['-xf',archive,'-C',source]);
   execFileSync(process.execPath,['tools/build.mjs'],{cwd:source,stdio:'inherit'});
   return join(source,'dist');
+}
+
+async function verifySecurityCacheUpdate(chrome,base,publish) {
+  const context=await chrome.context();
+  const old=await chrome.tab(context);
+  let next;
+  const securityRecord=(page)=>page.eval(()=>localStorage.getItem('oralis-security-v1'));
+  try {
+    await old.goto(base+'backup.html');
+    await until(()=>controlsPage(old),'контроллер до обновления');
+    await old.value('#idle-lock','60');
+    await old.click('Сохранить настройки входа');
+    await contains(old,'Настройки входа сохранены');
+    const before=await securityRecord(old);
+    assert.equal(JSON.parse(before).idle,60);
+    assert.equal(JSON.parse(before).remember,true);
+    const previous=await old.eval(()=>caches.keys());
+    publish();
+    await old.eval(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
+    await until(()=>old.eval(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting),'ожидающий worker с PIN');
+    await old.close();
+    next=await chrome.tab(context);
+    await next.goto(base+'backup.html#security',true,false);
+    await until(()=>next.eval(async (previous)=>{
+      const names=await caches.keys();
+      return names.length===1&&names[0]!==previous&&!!navigator.serviceWorker.controller;
+    },previous[0]),'новый кэш после защищённой версии');
+    await contains(next,'Безопасность');
+    assert.equal(await securityRecord(next),before);
+    assert.equal(await next.eval(()=>!!document.querySelector('#remember-option:checked')),true);
+    assert.equal(await next.eval(()=>document.querySelector('#idle-lock').value),'60');
+  } finally {
+    await next?.close();
+  }
+  console.log('PASS PIN: повторное обновление кэша сохранило контрольный хеш, запоминание и интервал блокировки');
 }
 
 const [mode,rawUrl]=process.argv.slice(2);
@@ -351,6 +400,11 @@ try {
       await verifyUpgrade(chrome,base,previous,()=>{root=current;});
     }
     await verifySite(chrome,base);
+    const nextBuild=join(temp,'next-pin-cache');
+    await cp(current,nextBuild,{recursive:true});
+    const sw=join(nextBuild,'sw.js');
+    await writeFile(sw,(await readFile(sw,'utf8')).replace(/^const RELEASE = "[a-f0-9]{20}";/,'const RELEASE = "local-test-pin-update";'));
+    await verifySecurityCacheUpdate(chrome,base,()=>{root=nextBuild;});
   }
 } finally {
   await chrome?.stop();

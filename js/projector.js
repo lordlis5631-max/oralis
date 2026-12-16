@@ -28,7 +28,7 @@ export function projector(session,bank,actions) {
       panel=null;
     } else {
       panel=row(btn('Приостановить',actions.pause),btn('Заменить билет',actions.replace),
-        btn('Отложить',actions.defer),btn('Полный экран',actions.fullscreen),btn('Меню учителя',actions.menu),
+        btn('Отложить',actions.defer),btn('Полный экран',actions.fullscreen),btn('Меню учителя',actions.menu),actions.lock,
         ...[2,3,4,5].map((grade)=>btn(String(grade),()=>actions.grade(grade),'',{'aria-label':'Поставить '+grade})));
       controls.append(panel);
     }

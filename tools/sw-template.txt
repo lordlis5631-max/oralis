@@ -17,6 +17,7 @@ self.addEventListener('fetch',(event)=>{
   if (event.request.method!=='GET') return;
   const url=new URL(event.request.url);
   url.search='';
+  url.hash='';
   const href=url.href===self.registration.scope ? new URL('index.html',url).href : url.href;
   if (!routes.has(href)) return;
   event.respondWith(caches.open(cacheName).then(async (cache)=>(await cache.match(href))||fetch(event.request)));

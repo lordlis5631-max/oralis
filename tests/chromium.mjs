@@ -4,6 +4,29 @@ import {tmpdir} from 'node:os';
 import {resolve,dirname,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createServer} from 'node:net';
+import {pbkdf2Sync} from 'node:crypto';
+
+export const fixturePin='13682470';
+const fixtureSalt='a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
+const fixtureVerifier={salt:fixtureSalt,hash:pbkdf2Sync(fixturePin,Buffer.from(fixtureSalt,'hex'),600000,32,'sha256').toString('hex')};
+export async function installFixturePin(page) {
+  await page.eval((verifier)=>{
+    const key='oralis-security-v1';
+    if (localStorage.getItem(key)===null) localStorage.setItem(key,JSON.stringify({
+      verifier,epoch:null,remember:false,idle:0,failures:0,retryAt:0
+    }));
+  },fixtureVerifier);
+}
+export async function enterPin(page,pin=fixturePin,remember=true) {
+  await page.value('#unlock-pin',pin);
+  await page.eval((remember)=>{document.querySelector('#remember-login').checked=remember;},remember);
+  await page.click('Войти');
+}
+export async function unlockFixture(page) {
+  await installFixturePin(page);
+  await enterPin(page);
+  await until(()=>page.eval(()=>!!document.querySelector('#app h1')&&!document.querySelector('#unlock-pin')),'вход с тестовым PIN-кодом');
+}
 
 export async function until(fn,what,ms=8000) {
   const end=Date.now()+ms;
@@ -87,13 +110,14 @@ export async function browser(profile) {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description??result.exceptionDetails.text);
         return result.result.value;
       }
-      return {
+      const page={
         sessionId,targetId,call,eval:evaluate,issues,requests,
-        async goto(url,waitFor=true) {
+        async goto(url,waitFor=true,unlock=true) {
           const result=await call('Page.navigate',{url});
           if(!waitFor) return result;
           if(result.errorText)throw new Error(result.errorText+' '+url);
           await until(()=>evaluate(()=>document.readyState==='complete'&&!!document.querySelector('#app h1')),'загрузка '+url);
+          if (unlock&&await evaluate(()=>!!document.querySelector('#unlock-pin'))) await unlockFixture(page);
         },
         async size(width,height,mobile=false) {
           await call('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1,screenWidth:width,screenHeight:height});
@@ -138,6 +162,7 @@ export async function browser(profile) {
         },
         close:()=>connection.call('Target.closeTarget',{targetId})
       };
+      return page;
     },
     async stop() {
       try {await connection.call('Browser.close');} catch {}

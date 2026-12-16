@@ -89,7 +89,7 @@ export function backupPage(db) {
       finally {saving=false;offer.disabled=false;confirm.disabled=!control.checked;}
     });
     const dialog=modal('Удалить все локальные данные Oralis?',h('div',{class:'stack'},
-      muted('Из этого профиля будут удалены списки, все проверочные, результаты, импортированные банки и настройки Oralis. Действие необратимо.'),
+      muted('Из этого профиля будут удалены списки, проверочные, результаты, импортированные банки и настройки рабочих страниц. PIN-код и параметры блокировки сбрасываются в разделе «Безопасность». Действие необратимо.'),
       offer,checkbox,message),()=>confirm);
   }
   file.addEventListener('change',async ()=>{
