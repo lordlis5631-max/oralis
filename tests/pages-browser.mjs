@@ -6,6 +6,8 @@ import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {browser,enterPin,fixturePin,until,unlockFixture} from './chromium.mjs';
+import {checkContinuationKeys} from './literature-browser.mjs';
+import {bankFixture,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
 import {parseBackup} from '../js/results.js';
@@ -84,6 +86,40 @@ async function verifyKeys(page,base) {
   await page.click('Кратко');
 }
 
+async function verifyKapitanskayaKeys(page,base) {
+  const books=[kapitanskayaContinuation,kapitanskayaBaseline];
+  const banks=await Promise.all(books.map(async ({id,version})=>(await bankFixture(id,{version})).bank));
+  const selector='[data-bank-control="version"]';
+  for (const [width,disconnected] of [[360,true],[390,false]]) {
+    await page.call('Network.emulateNetworkConditions',{...offline,offline:disconnected});
+    await page.size(width,844,true);
+    await verifyPage(page,base,'keys.html','Ключи к билетам');
+    await contains(page,disconnected?'Офлайн · готово':'Готово офлайн');
+    assert.equal(await page.eval(()=>navigator.onLine),!disconnected);
+    await page.eval(()=>{
+      document.querySelector('.bank-disclosure').open=true;
+      document.querySelector('[name="bank-subject"][value="Литература"]').click();
+    });
+    await page.value('[data-bank-control="work"]','lit-8-kapitanskaya-dochka-vi-vii');
+    await page.eval(()=>document.querySelector('[data-bank-control="chapter-VIII"]').click());
+    await page.click('Выбрать главы VIII–IX');
+    assert.deepEqual(await page.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),selector),
+      banks.map(({key})=>key));
+    assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),banks[0].key);
+    await page.eval(()=>{document.querySelector('.bank-disclosure').open=false;});
+    for (const bank of banks) {
+      await page.value(selector,bank.key);
+      for (const [label,detailed] of [['Кратко',false],['Подробно',true]]) {
+        await page.click(label);
+        await checkContinuationKeys(page,bank,detailed);
+      }
+      await page.value('#ticket-lookup','001');
+      await screenshot(page,'pages-kd89-'+bank.version+'-'+width);
+    }
+  }
+  console.log('PASS VIII–IX: редакции 2.0.0 и 2.1.0, 384 отображения ключей онлайн и офлайн, 2.1.0 по умолчанию');
+}
+
 async function verifySite(chrome,base) {
   const live=await fetch(base,{cache:'no-store'});
   assert.equal(live.status,200);
@@ -128,6 +164,7 @@ async function verifySite(chrome,base) {
     await contains(page,'Офлайн · готово');
     assert.equal(await page.eval(()=>navigator.onLine),false);
     await screenshot(page,'pages-mobile-keys-offline');
+    await verifyKapitanskayaKeys(page,base);
     assert.deepEqual(page.issues,[]);
     assert.ok(page.requests.filter((request)=>/^https?:/.test(request.url)).every((request)=>request.url.startsWith(base)));
     console.log('PASS AUD-13: 7 страниц под /oralis/ онлайн и офлайн, версия '+version+', область SW, SHA-256 банка и мобильные ключи');

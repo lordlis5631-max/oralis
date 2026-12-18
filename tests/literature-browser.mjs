@@ -524,7 +524,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
   console.log('PASS «'+book.name+'» '+range+' v'+bank.version+': выбор пары, 10 → 60, оценка, отложение, восстановление, XLSX/CSV/JSON, импорт снимка и 96 отображений ключей');
 }
 
-async function checkContinuationKeys(page,bank,detailed) {
+export async function checkContinuationKeys(page,bank,detailed) {
   const failures=await page.eval(async(bank,detailed)=>{
     const {literatureRubric,standardZero}=await import('./js/bank-context.js');
     const input=document.querySelector('#ticket-lookup');
