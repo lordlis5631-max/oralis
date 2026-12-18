@@ -92,7 +92,7 @@ export function adaptBank(meta, raw) {
   const model = meta.format === 'pr7-v2' ? participle(raw, meta) : raw;
   const bank=validateBank({...model,id,version,subject,grade,topics});
   const work=workInfo(id);
-  if (work&&['2.0.0','2.1.0'].includes(version)) {
+  if (work) {
     demand(subject===literatureSubject&&topics.length===1&&meta.count===48&&bank.tickets.length===meta.count&&bank.reading===10&&bank.answer===work.answer&&
       bank.tickets.every((ticket,index)=>{
         const number=String(index+1).padStart(3,'0');

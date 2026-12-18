@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {browser,enterPin,fixturePin,until,unlockFixture} from './chromium.mjs';
 import {checkContinuationKeys} from './literature-browser.mjs';
-import {bankFixture,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,kapitanskayaBaseline,kapitanskayaContinuation,tarasVIII_IX} from './literature-fixtures.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
 import {parseBackup} from '../js/results.js';
@@ -86,9 +86,11 @@ async function verifyKeys(page,base) {
   await page.click('Кратко');
 }
 
-async function verifyKapitanskayaKeys(page,base) {
-  const books=[kapitanskayaContinuation,kapitanskayaBaseline];
-  const banks=await Promise.all(books.map(async ({id,version})=>(await bankFixture(id,{version})).bank));
+async function verifyLiteratureKeys(page,base) {
+  const series=await Promise.all([
+    [books[1].id,[kapitanskayaContinuation,kapitanskayaBaseline]],
+    [books[0].id,[tarasVIII_IX]]
+  ].map(async ([work,versions])=>({work,banks:await Promise.all(versions.map(async ({id,version})=>(await bankFixture(id,{version})).bank))})));
   const selector='[data-bank-control="version"]';
   for (const [width,disconnected] of [[360,true],[390,false]]) {
     await page.call('Network.emulateNetworkConditions',{...offline,offline:disconnected});
@@ -96,28 +98,30 @@ async function verifyKapitanskayaKeys(page,base) {
     await verifyPage(page,base,'keys.html','Ключи к билетам');
     await contains(page,disconnected?'Офлайн · готово':'Готово офлайн');
     assert.equal(await page.eval(()=>navigator.onLine),!disconnected);
-    await page.eval(()=>{
-      document.querySelector('.bank-disclosure').open=true;
-      document.querySelector('[name="bank-subject"][value="Литература"]').click();
-    });
-    await page.value('[data-bank-control="work"]','lit-8-kapitanskaya-dochka-vi-vii');
-    await page.eval(()=>document.querySelector('[data-bank-control="chapter-VIII"]').click());
-    await page.click('Выбрать главы VIII–IX');
-    assert.deepEqual(await page.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),selector),
-      banks.map(({key})=>key));
-    assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),banks[0].key);
-    await page.eval(()=>{document.querySelector('.bank-disclosure').open=false;});
-    for (const bank of banks) {
-      await page.value(selector,bank.key);
-      for (const [label,detailed] of [['Кратко',false],['Подробно',true]]) {
-        await page.click(label);
-        await checkContinuationKeys(page,bank,detailed);
+    for (const {work,banks} of series) {
+      await page.eval(()=>{
+        document.querySelector('.bank-disclosure').open=true;
+        document.querySelector('[name="bank-subject"][value="Литература"]').click();
+      });
+      await page.value('[data-bank-control="work"]',work);
+      await page.eval(()=>document.querySelector('[data-bank-control="chapter-VIII"]').click());
+      await page.click('Выбрать главы VIII–IX');
+      assert.deepEqual(await page.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),selector),
+        banks.map(({key})=>key));
+      assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),banks[0].key);
+      await page.eval(()=>{document.querySelector('.bank-disclosure').open=false;});
+      for (const bank of banks) {
+        await page.value(selector,bank.key);
+        for (const [label,detailed] of [['Кратко',false],['Подробно',true]]) {
+          await page.click(label);
+          await checkContinuationKeys(page,bank,detailed);
+        }
+        await page.value('#ticket-lookup','001');
+        await screenshot(page,'pages-'+bank.id+'-'+bank.version+'-'+width);
       }
-      await page.value('#ticket-lookup','001');
-      await screenshot(page,'pages-kd89-'+bank.version+'-'+width);
     }
   }
-  console.log('PASS VIII–IX: редакции 2.0.0 и 2.1.0, 384 отображения ключей онлайн и офлайн, 2.1.0 по умолчанию');
+  console.log('PASS VIII–IX: «Капитанская дочка» 2.0.0 / 2.1.0 и «Тарас Бульба» 1.0.0, 576 отображений ключей онлайн и офлайн');
 }
 
 async function verifySite(chrome,base) {
@@ -164,7 +168,7 @@ async function verifySite(chrome,base) {
     await contains(page,'Офлайн · готово');
     assert.equal(await page.eval(()=>navigator.onLine),false);
     await screenshot(page,'pages-mobile-keys-offline');
-    await verifyKapitanskayaKeys(page,base);
+    await verifyLiteratureKeys(page,base);
     assert.deepEqual(page.issues,[]);
     assert.ok(page.requests.filter((request)=>/^https?:/.test(request.url)).every((request)=>request.url.startsWith(base)));
     console.log('PASS AUD-13: 7 страниц под /oralis/ онлайн и офлайн, версия '+version+', область SW, SHA-256 банка и мобильные ключи');
@@ -404,7 +408,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     const priorData=await readData(old);
     assert.equal(priorData.sessions.length,3);
     const [oldBank]=priorData.banks;
-    assert.equal(oldBank.version,'2.0.0');
+    assert.equal(oldBank.version,previous.bankVersion??'2.0.0');
     await old.eval(async (key)=>(await import('./js/storage.js')).localSet('key-bank',key),oldBank.key);
     const [priorCache]=await old.eval(()=>caches.keys());
     publish();
@@ -431,7 +435,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
     assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
-    await contains(next,'Главы VIII–IX · v2.0.0');
+    await contains(next,'Главы VIII–IX · v'+oldBank.version);
     await next.goto(base+'keys.html',true,false);
     await contains(next,'Офлайн · готово');
     assert.equal(await next.eval(()=>document.querySelector('[data-bank-control="version"]').value),oldBank.key);
@@ -450,7 +454,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await next.click('Продолжить ответ');
     const session=priorData.sessions.find(({id})=>id===ids.active);
     const ticket=oldBank.tickets.find(({id})=>id===session.attempts.find(({id})=>id===session.currentAttemptId).ticketId);
-    await contains(next,'Билет '+ticket.number+' · v2.0.0');
+    await contains(next,'Билет '+ticket.number+' · v'+oldBank.version);
     assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.projector .task-text')].map((node)=>node.textContent)),
       ticket.blocks.map((block)=>block.items[0].prompt));
     const resumed=(await readData(next)).sessions.find(({id})=>id===ids.active);
@@ -461,7 +465,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await old.close().catch(()=>{});
     await next?.close();
   }
-  console.log('PASS PIN и VIII–IX: миграция с '+previous.version+' сохранила вход, изменённый PIN, классы, оценки, выбор ключей и активную попытку v2.0.0 офлайн');
+  console.log('PASS PIN и VIII–IX: миграция с '+previous.version+' сохранила вход, изменённый PIN, классы, оценки, выбранные ключи и попытку офлайн');
 }
 
 const [mode,rawUrl]=process.argv.slice(2);
@@ -491,7 +495,8 @@ try {
     await verifySite(chrome,base);
     for (const previous of [
       {version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae'},
-      {version:'1.1.8',revision:'01c907ad1683388cda3d205871f556736b44b09b'}
+      {version:'1.1.8',revision:'01c907ad1683388cda3d205871f556736b44b09b'},
+      {version:'1.1.9',revision:'433add4f2d7864dd382b3092f7843cc6c24ad3f3',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

@@ -5,10 +5,11 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {runInNewContext} from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
 import {parsePublicBank,sealBank} from '../js/bank.js';
+import {literatureRubric} from '../js/bank-context.js';
 import {parseBackup} from '../js/results.js';
 import {parseTable} from '../js/roster.js';
 import {readWorkbook} from '../js/workbook.js';
-import {bankFixture,books,sourceFile,tarasContinuation,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,sourceFile,tarasContinuation,tarasVIII_IX,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const off={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
@@ -190,7 +191,8 @@ async function projectorLayout(chrome,base,screenshots) {
         }
         return results;
       });
-      const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'60-kd89'],[kapitanskayaBaseline,'57-kd89']];
+      const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'60-kd89'],
+        [kapitanskayaBaseline,'57-kd89'],[tarasVIII_IX,'61-tb89']];
       assert.deepEqual(measured.map(({id,version})=>[id,version]),
         [...books,...continuations.map(([book])=>book)].map(({id,version='2.0.0'})=>[id,version]));
       for (const row of measured) {
@@ -489,7 +491,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
       await visible(phone,item.alternatives[0]);
     }
     await checkContinuationKeys(phone,bank,true);
-    const indivisible=bank.tickets.find((ticket)=>ticket.blocks.some(({items:[item]})=>!item.details.startsWith('1 балл:')));
+    const indivisible=bank.tickets.find((ticket)=>ticket.blocks.some(({items:[item]})=>!literatureRubric(item.details,item.answer).partial));
     await keyNumber(phone,indivisible.number,indivisible);
     await visible(phone,'1 балл не предусмотрен');
     await shot(phone,screenshots,detailShot,true);
@@ -746,5 +748,7 @@ export async function literatureBrowser(chrome,base,temp,screenshots,{uiOnly=fal
     setupShot:'49-taras-vi-vii-setup',detailShot:'50-taras-vi-vii-keys-detail-390',offlineShot:'51-taras-vi-vii-keys-offline-360'});
   await continuationBrowser(chrome,base,temp,screenshots,{book:kapitanskayaContinuation,previous:books[1],classId:'class-2',
     setupShot:'60-kd89-setup',detailShot:'60-kd89-keys-detail-390',offlineShot:'60-kd89-keys-offline-360'});
+  await continuationBrowser(chrome,base,temp,screenshots,{book:tarasVIII_IX,previous:books[0],classId:'class-0',
+    setupShot:'61-tb89-setup',detailShot:'61-tb89-keys-detail-390',offlineShot:'61-tb89-keys-offline-360'});
   if (!uiOnly) await classrooms(chrome,base,temp,screenshots);
 }

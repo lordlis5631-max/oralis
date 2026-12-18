@@ -6,6 +6,7 @@ const kapitanskayaDochka={name:'Капитанская дочка',author:'А. �
 const works={
   'lit-7-taras-bulba-iv-v':{...tarasBulba,chapters:['IV','V'],prefix:'TB45-',answer:50},
   'lit-7-taras-bulba-vi-vii':{...tarasBulba,chapters:['VI','VII'],prefix:'TB67-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
+  'lit-7-taras-bulba-viii-ix':{...tarasBulba,chapters:['VIII','IX'],prefix:'TB89-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
   'lit-8-kapitanskaya-dochka-vi-vii':{...kapitanskayaDochka,chapters:['VI','VII'],prefix:'KD67-',answer:50},
   'lit-8-kapitanskaya-dochka-viii-ix':{...kapitanskayaDochka,chapters:['VIII','IX'],prefix:'KD89-',answer:60,
     workId:'lit-8-kapitanskaya-dochka-vi-vii'}
@@ -56,7 +57,8 @@ export function literatureRubric(details='',answer) {
   const inline=/^(1 балл|1 балл не предусмотрен): (.+?) 0 баллов: (.+)$/.exec(details);
   if (inline&&answer) {
     const [,label,criterion,zero]=inline;
-    return label==='1 балл'?{full:answer,partial:criterion,zero}:{full:answer,explanation:criterion,zero};
+    const partial=label==='1 балл'&&!criterion.startsWith('не предусмотрен для этого короткого вопроса;');
+    return partial?{full:answer,partial:criterion,zero}:{full:answer,explanation:criterion,zero};
   }
   const indivisible=/^(Неделимый ответ: 0 или 2 балла\.) 0 баллов: (.+)$/.exec(details);
   if (indivisible&&answer) return {full:answer,explanation:indivisible[1],zero:indivisible[2]};

@@ -15,6 +15,8 @@ export const books=[
 export const sourceFile=(book,kind)=>'reference/literature/'+book.file+'_'+kind+'.json';
 export const tarasContinuation={id:'lit-7-taras-bulba-vi-vii',name:'Тарас Бульба',chapters:['VI','VII'],
   hash:'f4cf5b597eafeaad601828f0203aa852a132e4adbbe1c8ba6e69f4e32dbfa1d4'};
+export const tarasVIII_IX={id:'lit-7-taras-bulba-viii-ix',name:'Тарас Бульба',chapters:['VIII','IX'],version:'1.0.0',
+  hash:'c8b099b128d4475e8e98e90dc95a6126481f22717b6f01c8351bbf3a6fb6751e'};
 export const kapitanskayaContinuation={id:'lit-8-kapitanskaya-dochka-viii-ix',name:'Капитанская дочка',chapters:['VIII','IX'],
   version:'2.1.0',hash:'620fdec2dcaffe31bd7c186636cf9df02f67a97ac033495aec6a3a34543c366a'};
 export const kapitanskayaBaseline={...kapitanskayaContinuation,version:'2.0.0',
