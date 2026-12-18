@@ -318,7 +318,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.ticket-body .task-text')].map((node)=>node.textContent)),
           ticket.blocks.map(({items})=>items[0].prompt));
         const updated=await next.eval(async()=>(await import('./js/bank.js')).loadBanks());
-        assert.deepEqual(updated.find(({id})=>id===previous.bankId),prior.banks[0]);
+        assert.deepEqual(updated.find(({key})=>key===prior.banks[0].key),prior.banks[0]);
         assert.ok(updated.some(({id})=>id==='lit-8-kapitanskaya-dochka-viii-ix'));
         const {sessions,banks}=await parseBackup(oldCopy,updated);
         assert.deepEqual([sessions,banks],[prior.sessions,prior.banks]);
@@ -366,6 +366,9 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     const ids=await seedPrevious(old,previous);
     const priorData=await readData(old);
     assert.equal(priorData.sessions.length,3);
+    const [oldBank]=priorData.banks;
+    assert.equal(oldBank.version,'2.0.0');
+    await old.eval(async (key)=>(await import('./js/storage.js')).localSet('key-bank',key),oldBank.key);
     const [priorCache]=await old.eval(()=>caches.keys());
     publish();
     await old.eval(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
@@ -391,8 +394,12 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
     assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
+    await contains(next,'Главы VIII–IX · v2.0.0');
     await next.goto(base+'keys.html',true,false);
     await contains(next,'Офлайн · готово');
+    assert.equal(await next.eval(()=>document.querySelector('[data-bank-control="version"]').value),oldBank.key);
+    await next.value('#ticket-lookup','001');
+    await contains(next,oldBank.tickets[0].blocks[0].items[0].answer);
     await next.click('Заблокировать');
     await until(()=>next.eval(()=>!!document.querySelector('#unlock-pin')),'блокировка с новым кэшем');
     assert.equal(await next.eval(()=>document.querySelector('.pin-screen details')),null);
@@ -401,12 +408,23 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await enterPin(next,personalPin,true);
     await contains(next,'Ключи к билетам');
     assert.deepEqual(await readData(next),priorData);
+    await next.goto(base+'assessment.html?id='+ids.active,true,false);
+    await contains(next,'Восстановление проверочной');
+    await next.click('Продолжить ответ');
+    const session=priorData.sessions.find(({id})=>id===ids.active);
+    const ticket=oldBank.tickets.find(({id})=>id===session.attempts.find(({id})=>id===session.currentAttemptId).ticketId);
+    await contains(next,'Билет '+ticket.number+' · v2.0.0');
+    assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.projector .task-text')].map((node)=>node.textContent)),
+      ticket.blocks.map((block)=>block.items[0].prompt));
+    const resumed=(await readData(next)).sessions.find(({id})=>id===ids.active);
+    assert.equal(resumed.currentAttemptId,session.currentAttemptId);
+    assert.deepEqual(resumed.results,session.results);
     assert.deepEqual(next.issues,[]);
   } finally {
     await old.close().catch(()=>{});
     await next?.close();
   }
-  console.log('PASS PIN: '+previous.version+' → '+version+' сохранило запомненный вход, изменённый PIN, интервал блокировки, классы и три вида опросов');
+  console.log('PASS PIN и VIII–IX: миграция с '+previous.version+' сохранила вход, изменённый PIN, классы, оценки, выбор ключей и активную попытку v2.0.0 офлайн');
 }
 
 const [mode,rawUrl]=process.argv.slice(2);
@@ -434,10 +452,14 @@ try {
       await verifyUpgrade(chrome,base,previous,()=>{root=current;});
     }
     await verifySite(chrome,base);
-    const secured={version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae',
-      active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
-    root=await previousBuild(temp,secured);
-    await verifySecurityUpgrade(chrome,base,secured,()=>{root=current;});
+    for (const previous of [
+      {version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae'},
+      {version:'1.1.8',revision:'01c907ad1683388cda3d205871f556736b44b09b'}
+    ]) {
+      const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
+      root=await previousBuild(temp,secured);
+      await verifySecurityUpgrade(chrome,base,secured,()=>{root=current;});
+    }
   }
 } finally {
   await chrome?.stop();

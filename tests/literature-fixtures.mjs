@@ -16,6 +16,8 @@ export const sourceFile=(book,kind)=>'reference/literature/'+book.file+'_'+kind+
 export const tarasContinuation={id:'lit-7-taras-bulba-vi-vii',name:'Тарас Бульба',chapters:['VI','VII'],
   hash:'f4cf5b597eafeaad601828f0203aa852a132e4adbbe1c8ba6e69f4e32dbfa1d4'};
 export const kapitanskayaContinuation={id:'lit-8-kapitanskaya-dochka-viii-ix',name:'Капитанская дочка',chapters:['VIII','IX'],
+  version:'2.1.0',hash:'620fdec2dcaffe31bd7c186636cf9df02f67a97ac033495aec6a3a34543c366a'};
+export const kapitanskayaBaseline={...kapitanskayaContinuation,version:'2.0.0',
   hash:'18cd2b9efedc4a60dbce65a0d8e65e9d1c239c47c59144f2a8b5117bcac084f7'};
 export const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex');
 export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
@@ -23,7 +25,8 @@ export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
 export const oge2Baseline={version:'1.0.0',path:'./data/Oralis_OGE2_8_v1_blocks.json'};
 
 export async function bankFixture(id,overrides={}) {
-  const meta={...catalog.find((entry)=>entry.id===id),...overrides};
+  const entry=catalog.find((entry)=>entry.id===id&&entry.version===overrides.version)??catalog.find((entry)=>entry.id===id);
+  const meta={...entry,...overrides};
   const bytes=await readFile(meta.path);
   const hash=sha256(bytes);
   const raw=JSON.parse(bytes);

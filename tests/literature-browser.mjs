@@ -8,7 +8,7 @@ import {parsePublicBank,sealBank} from '../js/bank.js';
 import {parseBackup} from '../js/results.js';
 import {parseTable} from '../js/roster.js';
 import {readWorkbook} from '../js/workbook.js';
-import {bankFixture,books,sourceFile,tarasContinuation,kapitanskayaContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,sourceFile,tarasContinuation,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const off={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
@@ -162,8 +162,8 @@ async function projectorLayout(chrome,base,screenshots) {
             settings:{reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
           return projector(transition(s,{type:'begin'},bank,{rng:()=>(index+.5)/bank.tickets.length}),bank,{});
         };
-        window.showLiterature=(id,number)=>{
-          const bank=banks.find((item)=>item.id===id);
+        window.showLiterature=(id,number,version)=>{
+          const bank=banks.find((item)=>item.id===id&&item.version===version);
           const screen=mk(bank,bank.tickets.findIndex((ticket)=>ticket.number===number));
           root.replaceChildren(screen.node);
           window.scrollTo(0,0);
@@ -186,12 +186,13 @@ async function projectorLayout(chrome,base,screenshots) {
             min=Math.min(min,...prompts.map((node)=>parseFloat(getComputedStyle(node).fontSize)));
             if (document.documentElement.scrollWidth>innerWidth) horizontal++;
           }
-          results.push({id:bank.id,count:bank.tickets.length,min,tallest,over,horizontal,invalid});
+          results.push({id:bank.id,version:bank.version,count:bank.tickets.length,min,tallest,over,horizontal,invalid});
         }
         return results;
       });
-      const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'57-kd89']];
-      assert.deepEqual(measured.map(({id})=>id),[...books,...continuations.map(([book])=>book)].map(({id})=>id));
+      const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'60-kd89'],[kapitanskayaBaseline,'57-kd89']];
+      assert.deepEqual(measured.map(({id,version})=>[id,version]),
+        [...books,...continuations.map(([book])=>book)].map(({id,version='2.0.0'})=>[id,version]));
       for (const row of measured) {
         assert.equal(row.count,48);
         assert.equal(row.over,0,JSON.stringify(row));
@@ -203,14 +204,14 @@ async function projectorLayout(chrome,base,screenshots) {
       if (width===1024||width===1366||width===1280||width===1920||width===1092) {
         for (const [index,book] of books.entries()) {
           if (width===1280&&index===0||width===1920&&index===1||width===1092&&index===0) continue;
-          await page.eval((id,number)=>window.showLiterature(id,number),book.id,book.longest);
+          await page.eval((id,number)=>window.showLiterature(id,number,'2.0.0'),book.id,book.longest);
           await shot(page,screenshots,'37-multi-projector-'+(index===0?'taras':'kapitan')+'-'+width);
         }
       }
       if (width===1024||width===1366) {
         for (const [book,prefix] of continuations) {
-          const {id,tallest}=measured.find((row)=>row.id===book.id);
-          await page.eval((id,number)=>window.showLiterature(id,number),id,tallest.number);
+          const {id,version,tallest}=measured.find((row)=>row.id===book.id&&row.version===(book.version??'2.0.0'));
+          await page.eval((id,number,version)=>window.showLiterature(id,number,version),id,tallest.number,version);
           await shot(page,screenshots,prefix+'-projector-'+width);
         }
       }
@@ -414,7 +415,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     await page.click('Вызвать первого ученика');
     await visible(page,'Ознакомление');
     const number=await newTicket(page);
-    firstTicket=bank.tickets.find((ticket)=>number==='Билет '+ticket.number+' · v2.0.0');
+    firstTicket=bank.tickets.find((ticket)=>number==='Билет '+ticket.number+' · v'+bank.version);
     assert.ok(firstTicket,number);
     const first=await current();
     assert.deepEqual([first.bankId,first.bankVersion,first.bankKey,first.attempts[0].ticketId],
@@ -451,7 +452,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     await mkdir(directory,{recursive:true});
     await chrome.api.call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory,browserContextId:context});
     await page.goto(base+'history.html?id='+id);
-    await visible(page,'Литература · '+book.name+' · Главы '+range+' · v2.0.0 · 10 + 60 с');
+    await visible(page,'Литература · '+book.name+' · Главы '+range+' · v'+bank.version+' · 10 + 60 с');
     for (const label of ['XLSX','CSV','JSON','Скачать банк для ключей']) await page.click(label);
     const bankFile='oralis-bank-'+bank.id+'-v'+bank.version+'.json';
     await downloadsReady(directory,['oralis-vedomost.xlsx','oralis-vedomost.csv','oralis-session.json',bankFile]);
@@ -463,7 +464,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     const csvRows=parseTable(await readFile(join(directory,'oralis-vedomost.csv'),'utf8'),';');
     const csv=Object.fromEntries(csvRows[0].map((label,i)=>[label,csvRows.find((row)=>row[1]==='5')[i]]));
     assert.deepEqual([csv.Произведение,csv.Главы,csv['Версия банка'],csv.Билет,csv['Лимит ответа, с']],
-      [book.name,range,'2.0.0',firstTicket.number,'60']);
+      [book.name,range,bank.version,firstTicket.number,'60']);
     const workbookContext={ArrayBuffer,Uint8Array};
     runInNewContext(await readFile('vendor/xlsx-0.20.3.js','utf8'),workbookContext);
     const api=workbookContext.XLSX;
@@ -471,7 +472,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     const summary=Object.fromEntries(api.utils.sheet_to_json(workbook.Sheets.Сводка,{header:1}));
     const gradeRow=api.utils.sheet_to_json(workbook.Sheets.Ведомость,{header:1}).find((row)=>row[1]===5);
     assert.deepEqual([summary.Главы,summary['Версия банка'],summary['Лимит ответа, с'],gradeRow[3]],
-      [range,'2.0.0',60,firstTicket.number]);
+      [range,bank.version,60,firstTicket.number]);
     assert.deepEqual(page.issues,[]);
   } finally {await page.close();}
 
@@ -506,9 +507,21 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     await checkContinuationKeys(phone,bank,false);
     await keyNumber(phone,indivisible.number,indivisible);
     await shot(phone,screenshots,offlineShot,true);
+    if (book===kapitanskayaContinuation) {
+      const old=(await bankFixture(book.id,{version:kapitanskayaBaseline.version})).bank;
+      await openSelectors(phone);
+      assert.deepEqual(await phone.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),selectVersion),
+        [bank.key,old.key]);
+      await phone.value(selectVersion,old.key);
+      await checkContinuationKeys(phone,old,false);
+      await keyNumber(phone,'001',old.tickets[0]);
+      await phone.value(selectVersion,bank.key);
+      await keyNumber(phone,'001',bank.tickets[0]);
+      assert.equal(await exists(phone,old.tickets[0].blocks[0].items[0].answer),false);
+    }
     assert.deepEqual(phone.issues,[]);
   } finally {await phone.close();}
-  console.log('PASS «'+book.name+'» '+range+': выбор пары, 10 → 60, оценка, отложение, восстановление, XLSX/CSV/JSON, импорт снимка и 96 отображений ключей');
+  console.log('PASS «'+book.name+'» '+range+' v'+bank.version+': выбор пары, 10 → 60, оценка, отложение, восстановление, XLSX/CSV/JSON, импорт снимка и 96 отображений ключей');
 }
 
 async function checkContinuationKeys(page,bank,detailed) {
@@ -732,6 +745,6 @@ export async function literatureBrowser(chrome,base,temp,screenshots,{uiOnly=fal
   await continuationBrowser(chrome,base,temp,screenshots,{book:tarasContinuation,previous:books[0],classId:'class-0',
     setupShot:'49-taras-vi-vii-setup',detailShot:'50-taras-vi-vii-keys-detail-390',offlineShot:'51-taras-vi-vii-keys-offline-360'});
   await continuationBrowser(chrome,base,temp,screenshots,{book:kapitanskayaContinuation,previous:books[1],classId:'class-2',
-    setupShot:'57-kd89-setup',detailShot:'57-kd89-keys-detail-390',offlineShot:'57-kd89-keys-offline-360'});
+    setupShot:'60-kd89-setup',detailShot:'60-kd89-keys-detail-390',offlineShot:'60-kd89-keys-offline-360'});
   if (!uiOnly) await classrooms(chrome,base,temp,screenshots);
 }
