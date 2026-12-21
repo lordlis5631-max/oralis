@@ -13,6 +13,7 @@ import {oge2Browser} from './oge2-browser.mjs';
 import {oge9Browser} from './oge9-browser.mjs';
 import {nnBrowser} from './nn-browser.mjs';
 import {securityBrowser} from './security-browser.mjs';
+import {finalBrowser} from './final-browser.mjs';
 
 const screenshots=resolve(process.env.ORALIS_SCREENSHOTS??'docs/screenshots');
 const scenario=JSON.parse(await readFile('tests/fixtures/scenario_7a.json','utf8'));
@@ -502,6 +503,10 @@ async function layout(chrome,base,context) {
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   await mkdir(screenshots,{recursive:true});
+  if (process.argv.includes('--final')) {
+    await finalBrowser(chrome,base,temp,screenshots);
+    return;
+  }
   if (process.argv.includes('--security')) {
     await securityBrowser(chrome,base,screenshots);
     return;
@@ -545,6 +550,7 @@ await isolated(async (chrome,base,temp)=>{
   const offline=await cycle(chrome,await chrome.context(),base,temp,true);
   await offline.page.close();
   await literatureBrowser(chrome,base,temp,screenshots);
+  await finalBrowser(chrome,base,temp,screenshots);
   await oge2Browser(chrome,base,temp,screenshots);
   await oge9Browser(chrome,base,temp,screenshots);
   await nnBrowser(chrome,base,temp,screenshots);

@@ -9,5 +9,6 @@
   {"id":"lit-8-kapitanskaya-dochka-viii-ix","version":"2.1.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VIII_IX_v2_1_blocks.json"},
   {"id":"lit-8-kapitanskaya-dochka-viii-ix","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VIII_IX_v2_blocks.json"},
   {"id":"lit-7-taras-bulba-viii-ix","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Taras_Bulba_VIII_IX_blocks.json"},
-  {"id":"lit-8-kapitanskaya-dochka-x-xi","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы X–XI"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_X_XI_blocks.json"}
+  {"id":"lit-8-kapitanskaya-dochka-x-xi","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы X–XI"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_X_XI_blocks.json"},
+  {"id":"lit-8-kapitanskaya-dochka-final","version":"2.0.0","format":"oralis-final-pilot-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Итоговый опрос (I–XIV)"],"count":60,"path":"./data/Oralis_Kapitanskaya_Dochka_FINAL_v2_pilot.json"}
 ]

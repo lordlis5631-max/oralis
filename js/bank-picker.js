@@ -1,6 +1,7 @@
 import {matchingBanks} from './bank.js';
 import {bankChapters,chapterRange,literatureSubject,orderedChapters,otherChapters,sameChapters,workId,workInfo} from './bank-context.js';
 import {h,btn,field,select,check,notice} from './ui.js';
+import {finalBankId} from './final-bank.js';
 
 const unique=(values)=>[...new Set(values)];
 
@@ -17,7 +18,7 @@ function choiceLabel(bank,literature) {
 }
 
 export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
-  let banks=initial, subject, work, chapters, topics, topicFilter, key, selection;
+  let banks=initial, subject, work, chapters, topics, topicFilter, key, chapterKey, final, selection;
   let chapterSets=chapterProfiles();
   let chooseVersion=!!selectedKey&&!banks.some((bank)=>bank.key===selectedKey);
   const root=h('div',{class:'bank-picker'+(setup?' bank-picker-setup':'')});
@@ -25,12 +26,14 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
   draw(false);
 
   function chapterProfiles() {
-    return new Map(banks.map((bank)=>[bank.key,bankChapters(bank)]));
+    return new Map(banks.filter((bank)=>bank.id!==finalBankId).map((bank)=>[bank.key,bankChapters(bank)]));
   }
   function choose(bank) {
     subject=bank?.subject;
     work=workId(bank?.id);
-    chapters=chapterSets.get(bank?.key)??[];
+    final=bank?.id===finalBankId;
+    chapterKey=final?banks.find((item)=>item.id!==finalBankId&&workId(item.id)===work)?.key:bank?.key;
+    chapters=chapterSets.get(chapterKey)??[];
     topics=new Set(bank?.topics.slice(0,1));
     topicFilter='';
     key=bank?.key;
@@ -63,14 +66,19 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
     const literary=subject===literatureSubject;
     const subjectTopics=unique(subjectBanks.flatMap((bank)=>bank.topics));
     const workBanks=literary?subjectBanks.filter((bank)=>workId(bank.id)===work):[];
-    const readyChapters=orderedChapters(unique(workBanks.flatMap((bank)=>chapterSets.get(bank.key))));
-    const preferred=workBanks.find((bank)=>bank.key===key)??workBanks[0];
+    const chapterBanks=workBanks.filter((bank)=>bank.id!==finalBankId);
+    const finalBanks=workBanks.filter((bank)=>bank.id===finalBankId);
+    const readyChapters=orderedChapters(unique(chapterBanks.flatMap((bank)=>chapterSets.get(bank.key))));
+    const preferred=chapterBanks.find((bank)=>bank.key===chapterKey)??chapterBanks[0];
     const prepared=chapterSets.get(preferred?.key)??[];
-    const candidates=literary?workBanks.filter((bank)=>(!setup||chapters.length>0)&&sameChapters(chapterSets.get(bank.key),chapters)):
+    const candidates=literary?(final?finalBanks:chapterBanks.filter((bank)=>(!setup||chapters.length>0)&&sameChapters(chapterSets.get(bank.key),chapters))):
       setup?matchingBanks(subjectBanks,[...topics]):topicFilter?matchingBanks(subjectBanks,[topicFilter]):subjectBanks;
     const bank=chooseVersion?undefined:candidates.find((item)=>item.key===key)??candidates[0];
-    if (bank) key=bank.key;
-    const missingPair=literary&&!candidates.length&&prepared.length>0;
+    if (bank) {
+      key=bank.key;
+      if(!final) chapterKey=key;
+    }
+    const missingPair=literary&&!final&&!candidates.length&&prepared.length>0;
     const issue=missingPair?'Для выбранных глав пока нет готового комплекта. Выберите главы '+chapterRange(prepared)+'.':
       chooseVersion?'Ранее выбранная версия недоступна на этом устройстве. Выберите банк и версию или откройте файл банка.':
       !banks.length?'Нет доступных банков. Проверьте подключение или откройте файл банка.':
@@ -96,6 +104,17 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
       choose(subjectBanks.find((item)=>workId(item.id)===value));
       draw();
     },{'data-bank-control':'work'})):null;
+    const modes=finalBanks.length?group('Режим опроса',[
+      ['chapters','По отдельным главам'],['final','Итоговый по произведению']
+    ].map(([mode,label])=>choice(label,{type:'radio',name:'bank-mode','data-bank-control':'mode-'+mode,
+      disabled:mode==='chapters'&&!chapterBanks.length},final===(mode==='final'),()=>{
+        final=mode==='final';
+        key=final?finalBanks[0].key:chapterKey;
+        chooseVersion=false;
+        draw();
+      }))):null;
+    const finalSummary=final&&bank?h('div',{class:'muted small'},h('p',{},'Главы I–XIV · Пилотный банк'),
+      h('p',{},new Set(bank.tickets.flatMap((ticket)=>ticket.lexemes)).size+' уникальных вопросов · '+bank.tickets.length+' билетов · 2 вопроса на билет')):null;
     const topicsControl=literary?null:setup?
       h('fieldset',{class:'choice-field'},h('legend',{},'Темы'),subjectTopics.map((topic,index)=>
         check(topic,topics.has(topic),(checked)=>{if(checked)topics.add(topic);else topics.delete(topic);draw();},
@@ -107,7 +126,7 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
     workControl?.classList.add('bank-work');
     root.replaceChildren(...[
       subjects.length?subjectsControl:null,
-      literary||setup?[workControl,topicsControl,literary&&chapterChoices(workBanks,readyChapters,prepared,missingPair),version]:[version,topicsControl],
+      literary||setup?[workControl,topicsControl,modes,final?finalSummary:literary&&chapterChoices(chapterBanks,readyChapters,prepared,missingPair),version]:[version,topicsControl],
       issue?notice(issue):null
     ].flat(Infinity).filter(Boolean));
     if (focused) [...root.querySelectorAll('[data-bank-control]')].find((item)=>item.dataset.bankControl===focused)?.focus({preventScroll:true});

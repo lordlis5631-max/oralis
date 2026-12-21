@@ -23,7 +23,8 @@ const cfg=(bank,pupils)=>({present:pupils.map((p)=>p.id),title:'Синтетич
 
 test('L01: catalogue and source checksums, untouched pairs, wording and semantic labels',()=>{
   const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48]),
-    ['ru-8-oge-2',60],['ru-8-oge-9',60],['ru-7-n-nn',60],[kapitanskayaContinuation.id,48],[kapitanskayaBaseline.id,48],[tarasVIII_IX.id,48],[kapitanskayaX_XI.id,48]];
+    ['ru-8-oge-2',60],['ru-8-oge-9',60],['ru-7-n-nn',60],[kapitanskayaContinuation.id,48],[kapitanskayaBaseline.id,48],[tarasVIII_IX.id,48],
+    [kapitanskayaX_XI.id,48],['lit-8-kapitanskaya-dochka-final',60]];
   assert.deepEqual(catalog.map(({id,count})=>[id,count]),expected);
   assert.deepEqual(catalog.filter(({id})=>id===kapitanskayaContinuation.id).map(({version})=>version),['2.1.0','2.0.0']);
   assert.equal(russian.bank.hash,'267ab2f38adadbb2624e8555cc799990757e1e7fdede65a555fce71ff36df91d');

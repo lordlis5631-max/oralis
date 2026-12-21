@@ -1,4 +1,5 @@
 import {literatureSubject,sameChapters,ticketChapters,workInfo} from './bank-context.js';
+import {adaptFinalBank,finalBankId,finalFormat,finalSnapshotHash,finalSourceHash} from './final-bank.js';
 
 export const letters = ['А', 'Б', 'В'];
 export const normalizeNumber = (value) => /^\d{1,3}$/.test(value.trim()) && +value > 0
@@ -88,7 +89,9 @@ export function validateBank(bank) {
 export function adaptBank(meta, raw) {
   demand(fields(meta,['id','version','subject','format']) && list(meta.topics), 'неверная запись каталога');
   const {id, version, subject, grade, topics} = meta;
-  demand(['pr7-v2','blocks-v1'].includes(meta.format), 'неизвестный формат ' + meta.format);
+  demand(['pr7-v2','blocks-v1',finalFormat].includes(meta.format), 'неизвестный формат ' + meta.format);
+  demand((id===finalBankId)===(meta.format===finalFormat),'несовместимый формат итогового банка');
+  if(meta.format===finalFormat) return validateBank({...adaptFinalBank(meta,raw),id,version,subject,grade,topics});
   const model = meta.format === 'pr7-v2' ? participle(raw, meta) : raw;
   const bank=validateBank({...model,id,version,subject,grade,topics});
   const work=workInfo(id);
@@ -147,6 +150,8 @@ export async function sealBank(bank,{allowLegacy=true}={}) {
     bank.key===bank.id+'@'+bank.version+'#'+bank.hash,'недопустимый идентификатор снимка');
   const canonical=canonicalSnapshot(bank);
   const snapshotHash=await sha256(new TextEncoder().encode(canonical));
+  demand(bank.id!==finalBankId||bank.hash===finalSourceHash&&snapshotHash===finalSnapshotHash,
+    'итоговый снимок не совпадает с утверждённой редакцией');
   const legacy=bank.snapshotVersion===undefined&&bank.snapshotHash===undefined;
   demand(legacy?allowLegacy:bank.snapshotVersion===snapshotVersion&&bank.snapshotHash===snapshotHash,
     'контрольная сумма снимка не совпадает');
@@ -176,6 +181,7 @@ export async function loadBanks() {
   const banks=await Promise.all(catalog.map(async (meta) => {
     const bytes = await (await get(meta.path)).arrayBuffer();
     const hash=await sha256(bytes);
+    demand(meta.id!==finalBankId||hash===finalSourceHash,'контрольная сумма источника итогового банка не совпадает');
     return sealBank({...adaptBank(meta,JSON.parse(new TextDecoder().decode(bytes))),hash,key:meta.id+'@'+meta.version+'#'+hash});
   }));
   return combineBanks(banks);

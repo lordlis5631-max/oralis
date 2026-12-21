@@ -5,6 +5,7 @@ import {bankContext,contextCaption,literatureSubject} from './bank-context.js';
 import {bankPicker} from './bank-picker.js';
 import {estimate,isLive,selection,createSession} from './session.js';
 import {localGet,localSet,saveSession} from './storage.js';
+import {finalBankId} from './final-bank.js';
 
 export function keyboardHelp() {
   const keys=[['2–5','Поставить отметку'],['R','Заменить билет'],['S','Отложить ответ'],['Пробел','Пауза / продолжить'],
@@ -101,7 +102,7 @@ export function setupPage(db,data,banks,loadError) {
       h('p',{},contextCaption(bankContext(bank,picker.current.topics))+' · v'+bank.version),
       verifiedTiming(timing.reading,timing.answer)&&h('p',{class:'small numeric'},
         'Регламент — '+timing.reading+' + '+timing.answer+' с · '+(timing.reading+timing.answer)+' с на билет'));
-    description.hidden=bank?.subject!==literatureSubject;
+    description.hidden=bank?.subject!==literatureSubject||bank.id===finalBankId;
     if (!description.hidden) {
       const questions=bank.tickets.reduce((total,ticket)=>total+ticket.blocks.reduce((n,block)=>n+block.items.length,0),0);
       description.textContent='Готовый комплект · Вопросов: '+questions+' · Билетов: '+bank.tickets.length;

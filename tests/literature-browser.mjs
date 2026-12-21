@@ -154,7 +154,8 @@ async function projectorLayout(chrome,base,screenshots) {
         const {loadBanks}=await import('./js/bank.js');
         const {createSession,transition}=await import('./js/session.js');
         const {projector}=await import('./js/projector.js');
-        const banks=(await loadBanks()).filter((bank)=>bank.subject==='Литература');
+        const {finalBankId}=await import('./js/final-bank.js');
+        const banks=(await loadBanks()).filter((bank)=>bank.subject==='Литература'&&bank.id!==finalBankId);
         const root=document.querySelector('#app');
         const roster={id:'fixture',name:'7А',students:[{id:'p',fullName:'Фикстуров Ученик',active:true}]};
         const results=[];

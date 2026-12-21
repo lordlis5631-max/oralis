@@ -1,9 +1,12 @@
+import {finalBankId,finalChapters} from './final-bank.js';
+
 export const literatureSubject='Литература';
 export const russianSubject='Русский язык';
 
 const tarasBulba={name:'Тарас Бульба',author:'Н. В. Гоголь',total:12};
 const kapitanskayaDochka={name:'Капитанская дочка',author:'А. С. Пушкин',total:14};
 const works={
+  [finalBankId]:{...kapitanskayaDochka,workId:'lit-8-kapitanskaya-dochka-vi-vii'},
   'lit-7-taras-bulba-iv-v':{...tarasBulba,chapters:['IV','V'],prefix:'TB45-',answer:50},
   'lit-7-taras-bulba-vi-vii':{...tarasBulba,chapters:['VI','VII'],prefix:'TB67-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
   'lit-7-taras-bulba-viii-ix':{...tarasBulba,chapters:['VIII','IX'],prefix:'TB89-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
@@ -39,6 +42,7 @@ export function bankContext(bank,topics=bank.topics) {
   const topic=topics.join(', ');
   const info=subject===literatureSubject?workInfo(bank.id):undefined;
   const work=subject===literatureSubject?info?.name??bank.title:'';
+  if(bank.id===finalBankId) return {subject,topic,work,chapters:[finalChapters[0],finalChapters.at(-1)],version:bank.version,final:true};
   return {subject,topic,work,chapters:bankChapters(bank),version:bank.version};
 }
 
@@ -50,8 +54,11 @@ export function sessionContext(session,bank) {
   return {...context,reading:session.settings.reading,answer:session.settings.answer};
 }
 
-export function contextCaption({subject,topic,work,chapters=[]}) {
-  return [subject,work||topic,chapters.length?chapterLabel(chapters):''].filter(Boolean).join(' · ');
+export function contextScope({final,chapters=[]}) {
+  return final?'Итоговый опрос (I–XIV)':chapters.length?chapterLabel(chapters):'';
+}
+export function contextCaption(context) {
+  return [context.subject,context.work||context.topic,contextScope(context)].filter(Boolean).join(' · ');
 }
 
 export const standardZero='Нет ответа, неверный ответ или общие слова без нужного содержания.';

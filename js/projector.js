@@ -3,7 +3,7 @@ import {ticketBody} from './tickets-ui.js';
 import {currentAttempt} from './session.js';
 import {clockText,readClock} from './timer.js';
 import {studentLabels} from './student-names.js';
-import {chapterLabel,literatureSubject,sessionContext} from './bank-context.js';
+import {contextScope,literatureSubject,sessionContext} from './bank-context.js';
 
 export function neutral(title,description,...actions) {
   return h('main',{class:'neutral',id:'main'},h('section',{class:'neutral-content'},
@@ -15,7 +15,7 @@ export function projector(session,bank,actions) {
   const ticket=bank.tickets.find((t)=>t.id===attempt.ticketId);
   const context=sessionContext(session,bank);
   const literary=context.subject===literatureSubject;
-  const topic=literary?[context.work,context.chapters.length?chapterLabel(context.chapters):''].filter(Boolean).join(' · '):context.topic;
+  const topic=literary?[context.work,contextScope(context)].filter(Boolean).join(' · '):context.topic;
   const name=studentLabels(session.classSnapshot.students,session.settings.nameMode).get(attempt.studentId);
   const number=h('strong',{class:'timer','aria-label':'Осталось времени'});
   const phase=h('span',{class:'timer-phase'});

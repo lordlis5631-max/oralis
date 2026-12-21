@@ -61,9 +61,10 @@ export function rowsFor(s,bank,order='name',query='') {
     });
 }
 function bankExportFields(s,bank) {
-  const {subject,topic,work,chapters,version,reading,answer}=sessionContext(s,bank);
-  return [['Предмет',subject],['Тема банка',topic],['Произведение',work],['Главы',chapterRange(chapters)],
-    ['Версия банка',version],['Ознакомление, с',reading],['Лимит ответа, с',answer]];
+  const {subject,topic,work,chapters,version,reading,answer,final}=sessionContext(s,bank);
+  return [['Предмет',subject],['Тема банка',topic],['Произведение',work],['Главы',final?'I–XIV':chapterRange(chapters)],
+    ['Версия банка',version],['Ознакомление, с',reading],['Лимит ответа, с',answer],
+    ...(final?[['ID банка',bank.id],['SHA-256 банка',bank.hash]]:[])];
 }
 
 export function tables(s,bank,order) {

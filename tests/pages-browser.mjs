@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {browser,enterPin,fixturePin,until,unlockFixture} from './chromium.mjs';
 import {checkContinuationKeys} from './literature-browser.mjs';
+import {finalKeysBrowser} from './final-browser.mjs';
 import {bankFixture,books,kapitanskayaBaseline,kapitanskayaContinuation,tarasVIII_IX,kapitanskayaX_XI} from './literature-fixtures.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
@@ -169,6 +170,11 @@ async function verifySite(chrome,base) {
     assert.equal(await page.eval(()=>navigator.onLine),false);
     await screenshot(page,'pages-mobile-keys-offline');
     await verifyLiteratureKeys(page,base);
+    await finalKeysBrowser(page,base,390);
+    await page.call('Network.emulateNetworkConditions',offline);
+    await finalKeysBrowser(page,base,360);
+    await contains(page,'Офлайн · готово');
+    console.log('PASS итоговый банк: все ключи онлайн и офлайн под /oralis/');
     assert.deepEqual(page.issues,[]);
     assert.ok(page.requests.filter((request)=>/^https?:/.test(request.url)).every((request)=>request.url.startsWith(base)));
     console.log('PASS AUD-13: 7 страниц под /oralis/ онлайн и офлайн, версия '+version+', область SW, SHA-256 банка и мобильные ключи');
@@ -497,7 +503,8 @@ try {
       {version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae'},
       {version:'1.1.8',revision:'01c907ad1683388cda3d205871f556736b44b09b'},
       {version:'1.1.9',revision:'433add4f2d7864dd382b3092f7843cc6c24ad3f3',bankVersion:'2.1.0'},
-      {version:'1.1.10',revision:'895d0a04ad4efaac6aa92e6337a115a026b00c8b',bankVersion:'2.1.0'}
+      {version:'1.1.10',revision:'895d0a04ad4efaac6aa92e6337a115a026b00c8b',bankVersion:'2.1.0'},
+      {version:'1.1.11',revision:'a0b46bfb4654e3d530e846c98ef6b9f8c54bc6bc',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

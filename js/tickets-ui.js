@@ -1,5 +1,5 @@
 import {combineBanks,normalizeNumber,parsePublicBank,publicTicket} from './bank.js';
-import {bankContext,chapterLabel,contextCaption,literatureRubric,literatureSubject,standardZero} from './bank-context.js';
+import {bankContext,contextScope,contextCaption,literatureRubric,literatureSubject,standardZero} from './bank-context.js';
 import {bankPicker} from './bank-picker.js';
 import {h,btn,row,card,field,input,logo,muted,notice} from './ui.js';
 import {localGet,localSet,saveBank} from './storage.js';
@@ -169,7 +169,7 @@ export function lookup(banks,mobile,db) {
     if (!bank) {bankCaption.textContent='Выбрать банк';return;}
     const context=bankContext(bank,topics);
     bankCaption.replaceChildren(h('span',{},context.subject+' · '+(context.work||context.topic)),
-      h('span',{},(context.chapters.length?chapterLabel(context.chapters)+' · ':'')+'v'+bank.version));
+      h('span',{},[contextScope(context),'v'+bank.version].filter(Boolean).join(' · ')));
     meta.textContent=contextCaption(context)+' · v'+bank.version+' · Билетов: '+available.length;
     if (index>=0) {
       if (!mobile) {

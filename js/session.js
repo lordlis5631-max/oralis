@@ -1,6 +1,7 @@
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
 import {numberStudents} from './student-names.js';
+import {finalBankId,finalSeriesSize} from './final-bank.js';
 
 export const uid = () => crypto.randomUUID();
 export const isLive = (s) => ['draft','active','paused'].includes(s.state);
@@ -51,10 +52,23 @@ export function createSession(roster,bank,config,rng=Math.random,now=Date.now())
 
 export function pickTicket(bank,used,rng=Math.random) {
   const denied = new Set(used);
+  const available = bank.tickets.filter((t)=>!denied.has(t.id));
+  if(bank.id===finalBankId) {
+    let pool=available;
+    if(used.length&&used.length<finalSeriesSize) {
+      const firstSeries=Number(used[0].slice(-3))<=finalSeriesSize;
+      pool=available.filter((ticket)=>(Number(ticket.number)<=finalSeriesSize)===firstSeries);
+    } else if(used.length>=finalSeriesSize) {
+      const seen=new Set(bank.tickets.filter((ticket)=>denied.has(ticket.id)).flatMap((ticket)=>ticket.lexemes));
+      const groups=[[],[],[]];
+      for(const ticket of available) groups[ticket.lexemes.filter((id)=>seen.has(id)).length].push(ticket);
+      pool=groups.find((group)=>group.length)??[];
+    }
+    return {ticket:pool[Math.floor(rng()*pool.length)],filter:'final-series'};
+  }
   const previous = used.slice(-3).map((id)=>bank.tickets.find((t)=>t.id===id)).filter(Boolean);
   const family = new Set(previous.map((t)=>t.family));
   const lexemes = new Set(previous.flatMap((t)=>t.lexemes));
-  const available = bank.tickets.filter((t)=>!denied.has(t.id));
   const lexical = available.filter((t)=>!t.lexemes.some((term)=>lexemes.has(term)));
   const both = lexical.filter((t)=>!family.has(t.family));
   const pool = both.length ? both : lexical.length ? lexical : available;
