@@ -9,6 +9,8 @@ const works={
   'lit-7-taras-bulba-viii-ix':{...tarasBulba,chapters:['VIII','IX'],prefix:'TB89-',answer:60,workId:'lit-7-taras-bulba-iv-v'},
   'lit-8-kapitanskaya-dochka-vi-vii':{...kapitanskayaDochka,chapters:['VI','VII'],prefix:'KD67-',answer:50},
   'lit-8-kapitanskaya-dochka-viii-ix':{...kapitanskayaDochka,chapters:['VIII','IX'],prefix:'KD89-',answer:60,
+    workId:'lit-8-kapitanskaya-dochka-vi-vii'},
+  'lit-8-kapitanskaya-dochka-x-xi':{...kapitanskayaDochka,chapters:['X','XI'],prefix:'KD1011-',answer:60,
     workId:'lit-8-kapitanskaya-dochka-vi-vii'}
 };
 const chapterNames=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV'];

@@ -21,6 +21,8 @@ export const kapitanskayaContinuation={id:'lit-8-kapitanskaya-dochka-viii-ix',na
   version:'2.1.0',hash:'620fdec2dcaffe31bd7c186636cf9df02f67a97ac033495aec6a3a34543c366a'};
 export const kapitanskayaBaseline={...kapitanskayaContinuation,version:'2.0.0',
   hash:'18cd2b9efedc4a60dbce65a0d8e65e9d1c239c47c59144f2a8b5117bcac084f7'};
+export const kapitanskayaX_XI={id:'lit-8-kapitanskaya-dochka-x-xi',name:'Капитанская дочка',chapters:['X','XI'],version:'1.0.0',
+  hash:'1afae797bd51773c18824b3fad0e272a423fb6c47b43ef8d37f52c2a2066dfd2'};
 export const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex');
 export const catalog=JSON.parse(await readFile('data/catalog.json','utf8'));
 

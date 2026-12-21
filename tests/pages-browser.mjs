@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {browser,enterPin,fixturePin,until,unlockFixture} from './chromium.mjs';
 import {checkContinuationKeys} from './literature-browser.mjs';
-import {bankFixture,books,kapitanskayaBaseline,kapitanskayaContinuation,tarasVIII_IX} from './literature-fixtures.mjs';
+import {bankFixture,books,kapitanskayaBaseline,kapitanskayaContinuation,tarasVIII_IX,kapitanskayaX_XI} from './literature-fixtures.mjs';
 import {siteServer} from '../tools/serve.mjs';
 import {files} from '../tools/runtime-files.mjs';
 import {parseBackup} from '../js/results.js';
@@ -89,8 +89,8 @@ async function verifyKeys(page,base) {
 async function verifyLiteratureKeys(page,base) {
   const series=await Promise.all([
     [books[1].id,[kapitanskayaContinuation,kapitanskayaBaseline]],
-    [books[0].id,[tarasVIII_IX]]
-  ].map(async ([work,versions])=>({work,banks:await Promise.all(versions.map(async ({id,version})=>(await bankFixture(id,{version})).bank))})));
+    [books[0].id,[tarasVIII_IX]],[books[1].id,[kapitanskayaX_XI]]
+  ].map(async ([work,versions])=>({work,chapters:versions[0].chapters,banks:await Promise.all(versions.map(async ({id,version})=>(await bankFixture(id,{version})).bank))})));
   const selector='[data-bank-control="version"]';
   for (const [width,disconnected] of [[360,true],[390,false]]) {
     await page.call('Network.emulateNetworkConditions',{...offline,offline:disconnected});
@@ -98,14 +98,14 @@ async function verifyLiteratureKeys(page,base) {
     await verifyPage(page,base,'keys.html','Ключи к билетам');
     await contains(page,disconnected?'Офлайн · готово':'Готово офлайн');
     assert.equal(await page.eval(()=>navigator.onLine),!disconnected);
-    for (const {work,banks} of series) {
+    for (const {work,chapters,banks} of series) {
       await page.eval(()=>{
         document.querySelector('.bank-disclosure').open=true;
         document.querySelector('[name="bank-subject"][value="Литература"]').click();
       });
       await page.value('[data-bank-control="work"]',work);
-      await page.eval(()=>document.querySelector('[data-bank-control="chapter-VIII"]').click());
-      await page.click('Выбрать главы VIII–IX');
+      await page.eval((chapter)=>document.querySelector('[data-bank-control="chapter-'+chapter+'"]').click(),chapters[0]);
+      await page.click('Выбрать главы '+chapters.join('–'));
       assert.deepEqual(await page.eval((selector)=>[...document.querySelector(selector).options].map(({value})=>value),selector),
         banks.map(({key})=>key));
       assert.equal(await page.eval((selector)=>document.querySelector(selector).value,selector),banks[0].key);
@@ -121,7 +121,7 @@ async function verifyLiteratureKeys(page,base) {
       }
     }
   }
-  console.log('PASS VIII–IX: «Капитанская дочка» 2.0.0 / 2.1.0 и «Тарас Бульба» 1.0.0, 576 отображений ключей онлайн и офлайн');
+  console.log('PASS VIII–IX и X–XI: «Капитанская дочка» и «Тарас Бульба», 768 отображений ключей онлайн и офлайн');
 }
 
 async function verifySite(chrome,base) {
@@ -496,7 +496,8 @@ try {
     for (const previous of [
       {version:'1.1.7',revision:'7bd8450ad11fd3528adaf343816bb252c28daeae'},
       {version:'1.1.8',revision:'01c907ad1683388cda3d205871f556736b44b09b'},
-      {version:'1.1.9',revision:'433add4f2d7864dd382b3092f7843cc6c24ad3f3',bankVersion:'2.1.0'}
+      {version:'1.1.9',revision:'433add4f2d7864dd382b3092f7843cc6c24ad3f3',bankVersion:'2.1.0'},
+      {version:'1.1.10',revision:'895d0a04ad4efaac6aa92e6337a115a026b00c8b',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

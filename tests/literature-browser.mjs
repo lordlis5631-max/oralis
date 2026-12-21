@@ -9,7 +9,7 @@ import {literatureRubric} from '../js/bank-context.js';
 import {parseBackup} from '../js/results.js';
 import {parseTable} from '../js/roster.js';
 import {readWorkbook} from '../js/workbook.js';
-import {bankFixture,books,sourceFile,tarasContinuation,tarasVIII_IX,kapitanskayaBaseline,kapitanskayaContinuation} from './literature-fixtures.mjs';
+import {bankFixture,books,sourceFile,tarasContinuation,tarasVIII_IX,kapitanskayaBaseline,kapitanskayaContinuation,kapitanskayaX_XI} from './literature-fixtures.mjs';
 import {until} from './chromium.mjs';
 
 const off={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0};
@@ -192,7 +192,7 @@ async function projectorLayout(chrome,base,screenshots) {
         return results;
       });
       const continuations=[[tarasContinuation,'48-taras-vi-vii'],[kapitanskayaContinuation,'60-kd89'],
-        [kapitanskayaBaseline,'57-kd89'],[tarasVIII_IX,'61-tb89']];
+        [kapitanskayaBaseline,'57-kd89'],[tarasVIII_IX,'61-tb89'],[kapitanskayaX_XI,'62-kd1011']];
       assert.deepEqual(measured.map(({id,version})=>[id,version]),
         [...books,...continuations.map(([book])=>book)].map(({id,version='2.0.0'})=>[id,version]));
       for (const row of measured) {
@@ -750,5 +750,7 @@ export async function literatureBrowser(chrome,base,temp,screenshots,{uiOnly=fal
     setupShot:'60-kd89-setup',detailShot:'60-kd89-keys-detail-390',offlineShot:'60-kd89-keys-offline-360'});
   await continuationBrowser(chrome,base,temp,screenshots,{book:tarasVIII_IX,previous:books[0],classId:'class-0',
     setupShot:'61-tb89-setup',detailShot:'61-tb89-keys-detail-390',offlineShot:'61-tb89-keys-offline-360'});
+  await continuationBrowser(chrome,base,temp,screenshots,{book:kapitanskayaX_XI,previous:books[1],classId:'class-2',
+    setupShot:'62-kd1011-setup',detailShot:'62-kd1011-keys-detail-390',offlineShot:'62-kd1011-keys-offline-360'});
   if (!uiOnly) await classrooms(chrome,base,temp,screenshots);
 }

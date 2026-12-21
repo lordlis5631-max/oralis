@@ -8,5 +8,6 @@
   {"id":"ru-7-n-nn","version":"1.0.0","format":"blocks-v1","subject":"Русский язык","grade":7,"topics":["Н и НН в прилагательных и причастиях"],"count":60,"path":"./data/Oralis_N_NN_7_v1_blocks.json"},
   {"id":"lit-8-kapitanskaya-dochka-viii-ix","version":"2.1.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VIII_IX_v2_1_blocks.json"},
   {"id":"lit-8-kapitanskaya-dochka-viii-ix","version":"2.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_VIII_IX_v2_blocks.json"},
-  {"id":"lit-7-taras-bulba-viii-ix","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Taras_Bulba_VIII_IX_blocks.json"}
+  {"id":"lit-7-taras-bulba-viii-ix","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":7,"topics":["Тарас Бульба. Главы VIII–IX"],"count":48,"path":"./data/Oralis_Taras_Bulba_VIII_IX_blocks.json"},
+  {"id":"lit-8-kapitanskaya-dochka-x-xi","version":"1.0.0","format":"blocks-v1","subject":"Литература","grade":8,"topics":["Капитанская дочка. Главы X–XI"],"count":48,"path":"./data/Oralis_Kapitanskaya_Dochka_X_XI_blocks.json"}
 ]
