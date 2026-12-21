@@ -71,12 +71,13 @@ async function backups(chrome,source,sourceContext,base,temp) {
   const name=s.classSnapshot.students.find((p)=>p.id===chosen.studentId).fullName;
   await clean.goto(base+'history.html?id='+s.id);
   await clean.value('input[type=search]',name);
-  await clean.eval(()=>{
-    const row=[...document.querySelectorAll('tbody tr')].find((r)=>r.querySelector('.grade').textContent==='2');
+  await clean.eval((studentId)=>{
+    const row=[...document.querySelectorAll('tbody tr')].find((r)=>r.dataset.resultRow===studentId);
+    if (!row||row.querySelector('.grade').textContent!=='2') throw new Error('Целевая строка с отметкой 2 не найдена');
     const menu=row.querySelector('.result-actions');
     menu.open=true;
     [...menu.querySelectorAll('button')].find((b)=>b.textContent==='Исправить отметку').click();
-  });
+  },chosen.studentId);
   await contains(clean,'Текущая отметка 2');
   await clean.value('dialog[open] select','4');
   await clean.value('dialog[open] input','Сверка с ответом');
