@@ -154,10 +154,15 @@ kbd {padding:2px 6px;border:1px solid var(--border);border-radius:5px;background
 .setup-layout {grid-template-columns:minmax(0,1.43fr) minmax(440px,1fr)}
 .setup-review {padding:var(--space-5)}
 .plan-controls,.lesson-choices {display:grid;gap:var(--space-2);min-width:0}
-.lesson-choices .row {gap:6px}
-.lesson-choices .button {padding:7px 8px;font-size:.9rem;font-weight:500;flex:1 1 auto}
-.lesson-choices .button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-hover);font-weight:600}
-.lesson-choices .field {grid-template-columns:auto minmax(80px,110px);align-items:center;justify-content:start}
+.lesson-choices .row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}
+.lesson-choices .button {padding:7px 8px;font-size:.9rem;font-weight:500}
+.lesson-choices .button[aria-pressed=true],.plan-quantity {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-hover);font-weight:600}
+.plan-quantity {display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
+  border:1px solid var(--accent);border-radius:var(--radius-control);font-size:.9rem;cursor:text}
+.plan-quantity input {width:4.3em;min-height:32px;padding:2px 3px;text-align:center;font-variant-numeric:tabular-nums;
+  font-weight:600;border-radius:var(--radius-sm);border-color:var(--control-border)}
+.plan-quantity input:invalid {border-color:var(--danger)}
+@media(max-width:380px) {.lesson-choices .row {gap:5px}.plan-quantity {gap:3px;font-size:.85rem}.plan-quantity input {width:3.8em}}
 .setup-review .metric strong {font-size:1.3rem}
 .setup-metrics>p,.plan-caption {grid-column:1/-1}
 .quick-start {display:grid;gap:6px;background:var(--accent-soft);padding:12px 16px;border-radius:var(--radius-card)}

@@ -82,18 +82,32 @@ async function dashboard(chrome,base,dir) {
   const shot=(name,full=false)=>p.screenshot(join(dir,'63-lesson-'+name+'.png'),full);
   await p.size(1366,768);
   await setup(p,base);
-  await p.click('Другое число');await p.value('#plan-target','23');
+  eq(await p.eval(()=>[...document.querySelectorAll('.plan-controls button')].map(b=>b.textContent)),
+    ['Сначала вызвать','Сразу открыть билет','Весь класс','5 учеников','Без лимита','7 мин']);
+  await p.click('5 учеников');await p.value('#plan-target','23');
   await text(p,'от 1 до 22');
-  await p.click('5 учеников');await p.click('5 мин');
+  await p.value('#plan-target',6);await text(p,'В очереди 22 · План 6');
+  await p.click('Весь класс');await p.click('5 учеников');await p.click('7 мин');
+  await p.value('#plan-minutes',121);await text(p,'от 1 до 120');
+  await p.value('#plan-minutes',5);
   await text(p,'В очереди 22 · План 5');await text(p,'6 мин 40 с');await text(p,'времени может не хватить');
-  await p.click('10 мин');
+  await p.value('#plan-minutes',10);await text(p,'План 5 · 10 мин');
+  await p.click('Без лимита');await p.click('7 мин');await text(p,'План 5 · 7 мин');
   await p.value('input[type=date]','2025-10-01');
   await p.value('input[maxlength="160"]','Пробный опрос');
   await p.eval(()=>window.scrollTo(0,0));
+  await p.eval(()=>document.activeElement.blur());
   await wait(200);await shot('setup',true);
+  await shot('plan');
   for(const [w,h] of [[360,640],[390,844],[1024,768],[1366,768]]){
     await p.size(w,h,w<500);
     assert.ok(await fit(p),'настройка '+w);
+    assert.ok(await p.eval(()=>[...document.querySelectorAll('.plan-quantity')].every(e=>e.scrollWidth<=e.clientWidth+1)),'поля плана '+w);
+    if (w===360) {
+      await p.eval(()=>document.querySelector('.setup-review').scrollIntoView());
+      await shot('plan-mobile');
+      await p.eval(()=>scrollTo(0,0));
+    }
     if(w>=1024) assert.ok(await p.eval(()=>document.querySelector('.setup-review .primary').getBoundingClientRect().bottom<=innerHeight),'старт '+w);
   }
   await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
@@ -155,7 +169,7 @@ async function dashboard(chrome,base,dir) {
   for(let i=0;i<4;i++)await mark(p,i===3);
   s=await state(p);eq([s.state,s.queue.length,countSegment(s),s.attempts.length],['stopped',17,5,8]);
   await shot('stop');await p.goto(url);await text(p,'План выполнен');
-  await p.click('Продолжить');await p.click('Ещё один');await p.click('Начать отрезок');
+  await p.click('Продолжить');await p.click('5 учеников');await p.value('#plan-target',1);await p.click('Начать отрезок');
   await call(p);await mark(p,true);
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
   await p.goto(url);await p.click('Новый отрезок');await p.click('5 учеников');await p.click('Начать отрезок');
@@ -238,7 +252,7 @@ async function five(chrome,base,auto) {
 async function boundaries(chrome,base,dir) {
   const p=await chrome.tab(await chrome.context());
   await p.size(1024,768);await setup(p,base,2);
-  await p.click('Другое время');await p.value('#plan-minutes',1);
+  await p.click('7 мин');await p.value('#plan-minutes',1);
   const url=await begin(p);const s=await call(p);
   await p.eval(()=>{
     const now=performance.now.bind(performance);
@@ -251,7 +265,7 @@ async function boundaries(chrome,base,dir) {
   await text(p,'Время опроса закончилось');
   eq((await state(p)).candidateId,s.candidateId);
   eq((await state(p)).attempts,[]);
-  await p.click('Продолжить');await p.click('5 мин');await p.click('Начать отрезок');await call(p);
+  await p.click('Продолжить');await p.click('7 мин');await p.value('#plan-minutes',5);await p.click('Начать отрезок');await call(p);
   await p.eval(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Отложить').focus());
   await p.key('Enter');await until(async()=>(await state(p)).candidateId!==s.candidateId,'Enter по кнопке');
   await wait(440);await p.click('Отложить');await text(p,'Все вызовы отложены');
@@ -262,7 +276,7 @@ async function boundaries(chrome,base,dir) {
   eq((await state(p)).attempts.length,0);
   await p.goto(url);await p.click('Новый отрезок');
   await p.eval(()=>document.querySelector('dialog input[type=checkbox]').click());
-  await p.click('5 мин');await p.click('Начать отрезок');
+  await p.click('7 мин');await p.value('#plan-minutes',5);await p.click('Начать отрезок');
   eq((await call(p)).queue.length,2);
   for(const [w,h] of [[360,640],[390,844],[1024,768],[1366,768]]){
     await p.size(w,h,w<500);
@@ -287,7 +301,7 @@ async function boundaries(chrome,base,dir) {
 
 async function restorePhases(chrome,base) {
   const source=await chrome.tab(await chrome.context());
-  await setup(source,base,6);await source.click('Другое число');
+  await setup(source,base,6);await source.click('5 учеников');
   await source.value('#plan-target',1);
   await begin(source);await call(source);
   for (const phase of ['calling','active','stopped']) {

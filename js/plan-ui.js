@@ -1,33 +1,56 @@
-import {h,btn,field,input,row} from './ui.js';
+import {h,btn,input,row} from './ui.js';
 
-function choices(label,items,change,custom) {
+const group=(label,...controls)=>h('fieldset',{class:'choice-field lesson-choices'},
+  h('legend',{},label),row(...controls));
+
+function deliveryChoice(change) {
+  const call=btn('Сначала вызвать',()=>{select('call');change();});
+  const auto=btn('Сразу открыть билет',()=>{select('auto');change();});
   let value;
-  const buttons=items.map(([key,name])=>btn(name,()=>{
-    select(key);
-    if (key==='custom') custom.focus();
-    change();
-  }));
-  const numeric=custom&&field(label==='Объём'?'Число учеников':'Минуты',custom);
-  custom?.addEventListener('input',change);
-  const node=h('fieldset',{class:'choice-field lesson-choices'},h('legend',{},label),row(buttons),numeric);
-  function select(next) {
-    value=items.some(([key])=>key===next)?next:'custom';
-    if (numeric) {
-      numeric.hidden=value!=='custom';
-      if (value==='custom'&&next!=='custom') custom.value=next;
-    }
-    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(items[i][0]===value)));
+  function select(mode) {
+    value=mode;
+    call.setAttribute('aria-pressed',String(mode==='call'));
+    auto.setAttribute('aria-pressed',String(mode==='auto'));
   }
-  select(items[0][0]);
-  return {node,select,get value(){return value==='custom'?custom.valueAsNumber:value;}};
+  select('call');
+  return {node:group('Выдача',call,auto),select,get value(){return value;}};
 }
+
+const plural=new Intl.PluralRules('ru');
+const pupils=n=>({one:'ученик',few:'ученика',many:'учеников'})[plural.select(n)]??'учеников';
+
+function quantity(change,{label,all,preset,id,name,unit,max}) {
+  const number=input(preset,{type:'number',min:1,max,step:1,id,inputmode:'numeric','aria-label':name});
+  const suffix=h('span');
+  const editor=h('label',{class:'plan-quantity'},number,suffix);
+  const unlimited=btn(all,()=>{select(null);change();});
+  const enable=btn(preset+' '+unit(preset),event=>{
+    select(preset);
+    change();
+    if (event.detail===0) {number.focus();number.select();}
+  },'',{'aria-controls':id,'aria-label':preset+' '+unit(preset)+', можно изменить'});
+  function select(next) {
+    const active=next!==null;
+    unlimited.setAttribute('aria-pressed',String(!active));
+    enable.hidden=active;
+    editor.hidden=!active;
+    number.disabled=!active;
+    number.value=next??preset;
+    suffix.textContent=unit(number.valueAsNumber);
+  }
+  number.addEventListener('input',()=>{
+    suffix.textContent=unit(number.valueAsNumber);
+    change();
+  });
+  select(null);
+  return {node:group(label,unlimited,enable,editor),select,number,
+    get value(){return editor.hidden?null:number.valueAsNumber;}};
+}
+
 export function planControls(change,extension=false) {
-  const mode=!extension&&choices('Выдача',[['call','Сначала вызвать'],['auto','Сразу открыть билет']],change);
-  const count=input('1',{type:'number',min:1,step:1,id:'plan-target'});
-  const limit=input('5',{type:'number',min:1,max:120,step:1,id:'plan-minutes'});
-  const target=choices('Объём',[[null,'Весь класс'],...(extension?[[1,'Ещё один']]:[]),
-    [5,'5 учеников'],[6,'6 учеников'],['custom','Другое число']],change,count);
-  const minutes=choices('Время на опрос',[[null,'Без лимита'],[5,'5 мин'],[7,'7 мин'],[10,'10 мин'],['custom','Другое время']],change,limit);
+  const mode=!extension&&deliveryChoice(change);
+  const target=quantity(change,{label:'Объём',all:'Весь класс',preset:5,id:'plan-target',name:'Число учеников',unit:pupils});
+  const minutes=quantity(change,{label:'Время на опрос',all:'Без лимита',preset:7,id:'plan-minutes',name:'Минуты',unit:()=>'мин',max:120});
   return {
     node:h('div',{class:'plan-controls'},mode&&mode.node,target.node,minutes.node),
     get value(){return {target:target.value,minutes:minutes.value,...(mode?{delivery:mode.value}:{})};},
@@ -36,6 +59,6 @@ export function planControls(change,extension=false) {
       target.select(settings.target??null);
       minutes.select(settings.minutes??null);
     },
-    capacity(n){count.max=n;}
+    capacity(n){target.number.max=n;}
   };
 }
