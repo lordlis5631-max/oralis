@@ -16,7 +16,7 @@ const roster={id:'audit-102-class',name:'7А',archived:false,revision:0,updatedA
   {id:'three',fullName:'Дежурный Пример',displayName:'',active:true}
 ]};
 const cfg={present:['one','two'],title:'Аудит',date:'2026-12-07',topics:bank.topics,
-  settings:{reading:10,answer:80,planned:70,nameMode:'short'}};
+  settings:{delivery:'auto',reading:10,answer:80,planned:70,nameMode:'short'}};
 const step=(s,type,extra={})=>transition(s,{type,...extra},bank,{now:s.updatedAt+500,elapsed:100,rng:()=>0});
 function completed() {
   let s=createSession(roster,bank,cfg,()=>.99,0);

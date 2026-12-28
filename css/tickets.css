@@ -88,3 +88,11 @@ ol.task-text {padding-left:1.35em}
 .oge2-key-card .key-prompt,.oge2-key-card .key-detail {font-size:.875rem;line-height:1.35}
 @media(max-width:350px) {.oge2-key-card .oge2-key-line {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
 
+
+.call-screen .neutral-content {width:min(100%,860px);max-width:none;min-width:0;gap:20px}
+.call-screen h1 {font:700 clamp(2.5rem,7vw,5.75rem)/1.12 var(--font-projector);letter-spacing:-.035em}
+.call-screen .open-ticket {font-size:1.2rem;padding:12px 36px;margin-block:6px 12px}
+.lesson-clock {font-weight:600;color:var(--accent-hover)}
+.controls .lesson-clock {margin-right:auto;font-size:.9375rem}
+.neutral-content {min-width:0}
+@media(max-width:550px) {.neutral {padding:16px}.call-screen .neutral-content {gap:14px}}

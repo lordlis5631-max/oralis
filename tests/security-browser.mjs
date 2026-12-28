@@ -143,7 +143,7 @@ async function assessment(chrome,base) {
           id:'pin-fixture-'+i,fullName:'Фикстуров '+name,displayName:'',active:true}))},saved.revision);
         const [bank]=await loadBanks();
         let session=createSession(group,bank,{title:'PIN · синтетический опрос',date:'2026-12-16',
-          present:group.students.map((s)=>s.id),topics:bank.topics,settings:{reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
+          present:group.students.map((s)=>s.id),topics:bank.topics,settings:{delivery:'auto',reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
         session=transition(session,{type:'begin'},bank,{now:session.updatedAt+500,rng:()=>0});
         session=transition(session,{type:'grade',grade:5},bank,{now:session.updatedAt+500,rng:()=>0});
         await saveSession(db,session,undefined,bank);

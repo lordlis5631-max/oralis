@@ -1,10 +1,11 @@
+import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached} from './lesson.js';
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
 import {numberStudents} from './student-names.js';
 import {finalBankId,finalSeriesSize} from './final-bank.js';
 
 export const uid = () => crypto.randomUUID();
-export const isLive = (s) => ['draft','active','paused'].includes(s.state);
+export const isLive = (s) => ['draft','active','calling','stopped','paused'].includes(s.state);
 export const canContinue = (s) => isLive(s) || s.state === 'unfinished';
 export const currentAttempt = (s) => s.attempts.find((a) => a.id === s.currentAttemptId);
 export const currentResult = (s,id) => s.results.find((r) => r.studentId === id && r.supersededAt === null);
@@ -27,9 +28,7 @@ export function estimate(count,seconds) {
 export function selection(bank,topics,settings,count) {
   if (!bank || !topics.length || !topics.every((t)=>bank.topics.includes(t))) return 'Выберите одну тему или банк, покрывающий все выбранные темы.';
   if (!verifiedTiming(settings.reading,settings.answer)) return 'Задайте 0–60 секунд на ознакомление и 10–300 секунд на ответ.';
-  if (!count) return 'Отметьте хотя бы одного присутствующего ученика.';
-  if (bank.tickets.length < count) return 'Уникальных билетов меньше, чем участников.';
-  return '';
+  return planError(settings,count,bank.tickets.length);
 }
 
 export function createSession(roster,bank,config,rng=Math.random,now=Date.now()) {
@@ -39,10 +38,12 @@ export function createSession(roster,bank,config,rng=Math.random,now=Date.now())
   const issue = selection(bank,config.topics,config.settings,queue.length);
   if (issue) fail(issue);
   const id = uid();
+  // Старые сеансы без delivery читаются как auto через delivery().
   return {
     id,revision:0,classId:roster.id,classSnapshot:{name:roster.name,students:structuredClone(students)},
     bankKey:bank.key,bankId:bank.id,bankVersion:bank.version,date:config.date,title:config.title,
-    topics:[...config.topics],settings:{...config.settings},state:'draft',queue,
+    topics:[...config.topics],settings:{delivery:'call',...config.settings},state:'draft',queue,
+    segments:[newSegment(config.settings,queue.length)],candidateId:null,lastSkip:null,round:[],stop:null,
     attendance:Object.fromEntries(students.map((s)=>[s.id,present.has(s.id)?'waiting':'absent'])),
     currentStudentId:null,currentAttemptId:null,correction:null,blocked:false,usedTicketIds:[],
     attempts:[],results:[],events:[{id:uid(),sessionId:id,timestamp:now,type:'start'}],
@@ -83,22 +84,53 @@ function finishAttempt(s,a,status,now) {
   s.currentAttemptId = null;
 }
 function completeIfEmpty(s,now) {
-  if (s.currentStudentId || s.queue.length) return false;
+  if (s.currentStudentId || s.queue.length || Object.values(s.attendance).includes('today')) return false;
+  clearCall(s);
   s.state='completed';
   s.blocked=false;
   s.endedAt=now;
   log(s,'complete',now);
   return true;
 }
-function issue(s,bank,rng,now,reason) {
-  if (completeIfEmpty(s,now)) return;
-  const {ticket,filter} = pickTicket(bank,s.usedTicketIds,rng);
-  if (!ticket) {
+function clearCall(s) {
+  if (!segment(s)) return;
+  s.candidateId=null;
+  s.lastSkip=null;
+  s.round=[];
+  s.stop=null;
+}
+function stop(s,reason,now) {
+  if (s.stop!==reason) log(s,'stop',now,{reason});
+  s.stop=reason;
+  s.state='stopped';
+}
+// Единственная точка перехода к очередному ученику. Замена и явный
+// повторный ответ не меняют ученика и идут напрямую через issue.
+function advance(s,bank,rng,now) {
+  if (!s.lastSkip&&s.stop!=='empty'&&completeIfEmpty(s,now)) return;
+  const limit=reached(s);
+  if (limit) return stop(s,limit,now);
+  if (!s.queue.length) return stop(s,'empty',now);
+  if (s.usedTicketIds.length>=bank.tickets.length) {
+    if (segment(s)) s.stop=null;
     s.blocked=true;
     s.state='paused';
     log(s,'exhausted',now);
     return;
   }
+  if (delivery(s)==='auto') return issue(s,bank,rng,now,'queue');
+  if (s.queue.every(id=>s.round.includes(id))) return stop(s,'round',now);
+  s.stop=null;
+  s.state='calling';
+  if (s.candidateId!==s.queue[0]) {
+    s.candidateId=s.queue[0];
+    log(s,'call',now,{studentId:s.candidateId});
+  }
+}
+function issue(s,bank,rng,now,reason) {
+  clearCall(s);
+  const {ticket,filter} = pickTicket(bank,s.usedTicketIds,rng);
+  if (!ticket) fail('Билеты закончились.');
   const studentId = s.currentStudentId || s.queue.shift();
   const id = uid();
   s.currentStudentId=studentId;
@@ -152,6 +184,9 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
   now=Math.max(now,previous.updatedAt);
   const s = structuredClone(previous);
   const a = currentAttempt(s);
+  const part=segment(s);
+  if (!Number.isFinite(elapsed)||!Number.isFinite(now)) fail('Некорректное время команды.');
+  if (part&&runningClock(s)&&command.type!=='recover') part.spent+=Math.max(0,elapsed);
   if (a && s.state==='active') a.clock=tick(a.clock,elapsed);
   const {type,reason,grade,studentId} = command;
   const inFlight = () => {
@@ -168,14 +203,83 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     }
   };
   const restore = () => {
-    if (!a) return issue(s,bank,rng,now,'queue');
+    if (!a) return advance(s,bank,rng,now);
     closePause();
     s.state='active';
   };
   switch (type) {
     case 'checkpoint':
-      if (!a || s.state!=='active') return previous;
+      if (!runningClock(s)) return previous;
+      if (!a&&reached(s)) stop(s,reached(s),now);
       break;
+    case 'open':
+    case 'skip': {
+      if (s.state!=='calling'||s.candidateId!==s.queue[0]) fail('Сначала вызовите ученика.');
+      if (reached(s)) {stop(s,reached(s),now);break;}
+      if (type==='open') {
+        if (s.usedTicketIds.length>=bank.tickets.length) advance(s,bank,rng,now);
+        else issue(s,bank,rng,now,'queue');
+        break;
+      }
+      if (!skipTypes.includes(reason)) fail('Неизвестное действие.');
+      const id=s.queue.shift();
+      const prior=s.attendance[id];
+      if (reason==='postpone') {
+        s.queue.push(id);
+        if (!s.round.includes(id)) s.round.push(id);
+        s.attendance[id]='deferred';
+      } else {
+        s.attendance[id]=reason;
+        s.round=s.round.filter(item=>item!==id);
+      }
+      log(s,'skip',now,{studentId:id,prior,reason});
+      s.lastSkip=s.events.at(-1).id;
+      s.candidateId=null;
+      advance(s,bank,rng,now);
+      break;
+    }
+    case 'undoSkip': {
+      const skip=s.events.find(e=>e.id===s.lastSkip);
+      if (!skip||!['calling','stopped','paused'].includes(s.state)||s.correction||a) fail('Нет пропуска для возврата.');
+      const id=skip.studentId;
+      s.queue=[id,...s.queue.filter(v=>v!==id)];
+      s.attendance[id]=skip.prior;
+      s.round=s.round.filter(v=>v!==id);
+      s.candidateId=null;
+      log(s,'skip_undone',now,{studentId:id,skipId:skip.id});
+      s.lastSkip=null;
+      advance(s,bank,rng,now);
+      break;
+    }
+    case 'round':
+      if (!['stopped','unfinished','paused'].includes(s.state)||s.stop!=='round') fail('Нет отложенных вызовов.');
+      s.round=[];
+      log(s,'round',now);
+      advance(s,bank,rng,now);
+      break;
+    case 'extend': {
+      if (!['stopped','unfinished','paused'].includes(s.state)||a||s.correction||s.blocked)
+        fail('Сначала завершите текущий ответ.');
+      if (command.returnToday) for (const [id,status] of Object.entries(s.attendance)) {
+        if (status!=='today') continue;
+        s.attendance[id]='waiting';
+        s.queue.push(id);
+        log(s,'arrive',now,{studentId:id,prior:'today',value:'waiting'});
+      }
+      const problem=planError(command,s.queue.length,bank.tickets.length-s.usedTicketIds.length);
+      if (problem) fail(problem);
+      if (!s.segments) {
+        Object.assign(s.settings,{delivery:'auto',target:command.target??null,minutes:command.minutes??null});
+        s.segments=[];
+      }
+      s.segments.push(newSegment(command,s.queue.length,s.usedTicketIds.length));
+      const candidate=s.candidateId;
+      clearCall(s);
+      s.candidateId=candidate??null;
+      log(s,'segment',now,{index:s.segments.length-1,first:s.usedTicketIds.length});
+      advance(s,bank,rng,now);
+      break;
+    }
     case 'begin':
       if (!['draft','paused','unfinished'].includes(s.state) || s.blocked || s.correction) fail('Возобновление сейчас недоступно.');
       restore();
@@ -184,11 +288,13 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     case 'pause':
       if (!isLive(s)) fail('Проверочная завершена.');
       pause();
-      log(s,'pause',now,{reason,attemptId:a?.id});
+      log(s,'pause',now,{...(reason?{reason}:{}),...(a?{attemptId:a.id}:{})});
       break;
     case 'recover':
-      if (s.state!=='active' || !a) return previous;
+      if (!runningClock(s)) return previous;
       pause();
+      if (part) part.accurate=false;
+      if (!a) {log(s,'call_recovery',now,{studentId:s.candidateId});break;}
       a.accurate=false;
       log(s,'recovery',now,{attemptId:a.id,reason:'Сохранённый остаток таймера'});
       break;
@@ -197,10 +303,13 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       record(s,a,grade,now,'Ответ');
       finishAttempt(s,a,'graded_attempt',now);
       s.currentStudentId=null;
-      issue(s,bank,rng,now,'queue');
+      advance(s,bank,rng,now);
       break;
     case 'replace':
       if (!(command.fromPause && a && s.state==='paused' && !s.blocked)) inFlight();
+      // По истечении общего лимита сохраняем открытый ответ. Новый билет
+      // не выделяется, даже если кнопка нажата до обновления индикатора.
+      if (reached(s)==='time') break;
       if (!Object.hasOwn(causes,reason)) fail('Выберите причину замены.');
       if (s.usedTicketIds.length===bank.tickets.length) {
         pause();
@@ -229,7 +338,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       s.queue.push(a.studentId);
       s.currentStudentId=null;
       log(s,'defer',now,{studentId:a.studentId,attemptId:a.id});
-      if (s.state==='active') issue(s,bank,rng,now,'queue');
+      if (s.state==='active') advance(s,bank,rng,now);
       break;
     case 'extra':
       if (!a || s.state!=='paused' || s.blocked || !Number.isInteger(command.seconds) ||
@@ -242,13 +351,22 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       const index=s.queue.indexOf(studentId);
       s.queue.splice(index,1);
       s.queue.unshift(studentId);
+      if (part&&s.candidateId!==studentId) {
+        s.candidateId=null;
+        s.round=[];
+        if (s.stop==='round') s.stop=null;
+      }
       log(s,'order',now,{studentId,prior:index,value:0,reason:'Ручной выбор'});
       break;
     }
     case 'arrive':
-      if (!canContinue(s) || !['absent','left_ungraded'].includes(s.attendance[studentId])) fail('Статус нельзя изменить.');
+      if (!canContinue(s) || !['absent','left_ungraded','today'].includes(s.attendance[studentId])) fail('Статус нельзя изменить.');
       s.attendance[studentId]='waiting';
       s.queue.push(studentId);
+      if (part) {
+        if (s.events.find(e=>e.id===s.lastSkip)?.studentId===studentId) s.lastSkip=null;
+        if (['empty','round'].includes(s.stop)) s.stop=null;
+      }
       log(s,'arrive',now,{studentId,prior:previous.attendance[studentId],value:'waiting'});
       break;
     case 'leave':
@@ -261,9 +379,14 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         if (s.state!=='unfinished') pause();
       }
       s.queue=s.queue.filter((id)=>id!==studentId);
+      if (part) {
+        if (s.candidateId===studentId) s.candidateId=null;
+        s.round=s.round.filter(id=>id!==studentId);
+        if (s.events.find(e=>e.id===s.lastSkip)?.studentId===studentId) s.lastSkip=null;
+      }
       s.attendance[studentId]='left_ungraded';
       log(s,'leave',now,{studentId,prior:previous.attendance[studentId],value:'left_ungraded'});
-      completeIfEmpty(s,now);
+      if (!completeIfEmpty(s,now)&&!s.queue.length&&!s.currentStudentId&&part&&!s.blocked) s.stop=reached(s)??'empty';
       break;
     case 'undo': {
       if (s.state==='cancelled' || s.correction) fail('Исправление уже открыто или работа отменена.');
@@ -275,6 +398,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         s.attendance[a.studentId]='waiting';
         s.queue.unshift(a.studentId);
       }
+      if (part) s.stop=null;
       last.supersededAt=now;
       s.attempts.find((attempt)=>attempt.id===last.attemptId).resultId=null;
       s.attendance[last.studentId]='answering';
@@ -294,7 +418,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       if (s.correction) {
         s.currentStudentId=null;
         s.correction=null;
-        if (!s.blocked) issue(s,bank,rng,now,'queue');
+        if (!s.blocked) advance(s,bank,rng,now);
         else completeIfEmpty(s,now);
       }
       break;
@@ -317,6 +441,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       removeStudentWork(s,studentId,now);
       break;
     case 'retryAnswer':
+      if (reached(s)==='time') fail('Время опроса закончилось. Исправьте отметку за прежний ответ.');
       if (!s.correction || s.blocked || s.usedTicketIds.length>=bank.tickets.length) fail('Нет резерва для новой выдачи.');
       s.correction=null;
       issue(s,bank,rng,now,'Повторный ответ после отмены');
@@ -343,12 +468,16 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         s.correction=null;
       }
       s.state=type;
-      if (type!=='unfinished') s.blocked=false;
+      if (type!=='unfinished') {s.blocked=false;clearCall(s);}
       s.endedAt=type==='unfinished'?null:now;
-      log(s,type,now,{reason});
+      log(s,type,now,reason?{reason}:{});
       break;
     default:
       fail('Неизвестная операция.');
+  }
+  if (part&&['arrive','leave','order'].includes(type)&&!a&&!s.correction&&canContinue(s)) {
+    if (previous.state==='calling') advance(s,bank,rng,now);
+    else if (s.state==='stopped'&&!s.stop) s.state='paused';
   }
   s.revision++;
   s.updatedAt=now;

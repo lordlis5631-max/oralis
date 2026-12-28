@@ -1,6 +1,7 @@
 import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels} from './ui.js';
 import {openStorage,readAll,localGet,localSet,listenForLocalReset} from './storage.js';
 import {combineBanks,loadBanks,sealBank} from './bank.js';
+import {lessonProgress,deliveryText} from './lesson.js';
 import {canContinue,isLive} from './session.js';
 import {offlineBadge,appVersion} from './offline.js';
 import {lookup} from './tickets-ui.js';
@@ -42,6 +43,7 @@ function dashboard(data) {
     const section=card(h('div',{class:'row between'},h('span',{class:'pill warning'},labels[s.state]),h('span',{class:'muted small'},formatDate(s.date))),
       h('h2',{},s.classSnapshot.name+' · '+s.title),
       h('p',{class:'muted'},'Опрошено '+done+' из '+total+' · Банк v'+s.bankVersion),
+      muted(deliveryText(s)+' · '+lessonProgress(s)),
       row(link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary')));
     section.classList.add('accent');
     return section;

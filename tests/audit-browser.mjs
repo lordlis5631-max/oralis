@@ -61,7 +61,7 @@ async function startExhaustion(chrome,base) {
     const bank=await sealBank({...fields,id,version,hash,key:id+'@'+version+'#'+hash,tickets:main.tickets.slice(0,2)});
     const students=[{id:'one',fullName:'Примеров Даниил',displayName:'',active:true},{id:'two',fullName:'Примеров Даниил',displayName:'',active:true}];
     const session=createSession({id:'auditor-class',name:'7А',students},bank,
-      {present:['one','two'],title:'Причастие',date:'2026-12-07',topics:bank.topics,settings:{reading:10,answer:80,nameMode:'full',planned:70}},()=>.999);
+      {present:['one','two'],title:'Причастие',date:'2026-12-07',topics:bank.topics,settings:{delivery:'auto',reading:10,answer:80,nameMode:'full',planned:70}},()=>.999);
     await saveSession(db,session,undefined,bank);db.close();
     return session.id;
   });

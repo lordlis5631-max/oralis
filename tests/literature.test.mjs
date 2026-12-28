@@ -19,7 +19,7 @@ const inputs=await Promise.all(books.map(async (book)=>({
   publicBytes:await readFile(sourceFile(book,'public'))
 })));
 const cfg=(bank,pupils)=>({present:pupils.map((p)=>p.id),title:'Синтетическая проверочная',
-  date:'2026-12-08',topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
+  date:'2026-12-08',topics:bank.topics,settings:{delivery:'auto',reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
 
 test('L01: catalogue and source checksums, untouched pairs, wording and semantic labels',()=>{
   const expected=[[russian.bank.id,120],...[...books,tarasContinuation].map((book)=>[book.id,48]),
@@ -239,7 +239,7 @@ test('L07: all supplied scoring criteria, original public snapshots and conflict
 
 test('L08 L09: legacy subject without fabricated chapters and runtime without authoring sources',async ()=>{
   const context=sessionContext({bankId:russian.bank.id,bankVersion:'2.0.0',topics:['Причастие'],
-    settings:{reading:10,answer:80}},null);
+    settings:{delivery:'auto',reading:10,answer:80}},null);
   assert.equal(context.subject,'Русский язык');
   assert.deepEqual(context.chapters,[]);
   const runtime=await files();

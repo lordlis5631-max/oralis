@@ -135,11 +135,12 @@ export function bankPicker(initial,{setup=false,selectedKey,change}={}) {
   return {
     node:root,
     get current(){return selection;},
-    openBank(nextBanks,bank){
+    openBank(nextBanks,bank,selectedTopics){
       banks=nextBanks;
       chapterSets=chapterProfiles();
       chooseVersion=false;
       choose(bank);
+      if (selectedTopics) topics=new Set(selectedTopics);
       draw();
     }
   };

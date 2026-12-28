@@ -50,9 +50,10 @@ export function modal(title,content,actions) {
 export const formatDate = (d) => d ? d.split('-').reverse().join('.') : '';
 export const today = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 export const labels = {
+  calling:'Вызов ученика',stopped:'Остановка',today:'Не сегодня',unasked:'Не опрошен',
   draft:'Готова к началу',active:'Идёт проверочная',paused:'Пауза',unfinished:'Незавершённая',
   completed:'Завершена',cancelled:'Отменена',waiting:'Ожидает',answering:'Отвечает',deferred:'Отложен',
-  graded:'Оценён',absent:'Отсутствовал',left_ungraded:'Ушёл до ответа',correction:'Исправление',
+  graded:'Оценён',absent:'Отсутствовал',left_ungraded:'Ушёл без оценки',correction:'Исправление',
   replaced:'Заменён',interrupted:'Прерван',graded_attempt:'Оценён',annulled_attempt:'Аннулирована',
   annulled:'Ответ аннулирован',ungraded:'Без результата'
 };

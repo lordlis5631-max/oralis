@@ -9,7 +9,7 @@ const original=adaptBank(JSON.parse(file(new URL('../data/catalog.json',import.m
 const id='audit-101',hash='b'.repeat(64);
 const bank=await sealBank({...original,id,hash,key:id+'@'+original.version+'#'+hash,tickets:original.tickets.slice(0,5)});
 const roster={id:'audit-class',name:'7А',students:[1,2].map(n=>({id:'s'+n,fullName:'Тестовый Ученик'+n,displayName:'',active:true})),revision:0,archived:false,updatedAt:1};
-const cfg={present:['s1','s2'],title:'Причастие',date:'2026-12-07',topics:['Причастие'],settings:{reading:10,answer:80,nameMode:'number',planned:70}};
+const cfg={present:['s1','s2'],title:'Причастие',date:'2026-12-07',topics:['Причастие'],settings:{delivery:'auto',reading:10,answer:80,nameMode:'number',planned:70}};
 async function fixture(){
  let s=createSession(roster,bank,cfg,()=>.99,0);
  s=transition(s,{type:'begin'},bank,{now:1,rng:()=>0});

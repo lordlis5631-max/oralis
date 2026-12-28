@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {setTimeout as wait} from 'node:timers/promises';
+import {until,unlockFixture} from './chromium.mjs';
+import {checkSession} from '../js/session-validation.js';
+import {countSegment} from '../js/lesson.js';
+import {bankFixture} from './literature-fixtures.mjs';
+
+const {bank}=await bankFixture('ru-8-oge-9');
+const roster=JSON.parse(await readFile('tests/fixtures/demo_classes.json','utf8')).classes.at(-1);
+const eq=assert.deepEqual;
+const text=(page,t)=>until(()=>page.eval(t=>document.body.innerText.includes(t),t),t);
+const visible=(p,selector)=>until(()=>p.eval(q=>!!document.querySelector(q)?.getClientRects().length,selector),selector);
+const fit=p=>p.eval(()=>document.documentElement.scrollWidth<=innerWidth);
+const state=async p=>{
+  const s=await p.eval(async()=>{
+    const {openStorage,readAll}=await import('./js/storage.js');
+    const db=await openStorage();
+    try{return (await readAll(db,['sessions'])).sessions.sort((a,b)=>b.createdAt-a.createdAt)[0];}
+    finally {db.close();}
+  });
+  checkSession(s,bank);
+  return s;
+};
+async function setup(p,base,n=22) {
+  await p.goto(base);
+  await until(()=>p.eval(()=>!!navigator.serviceWorker.controller),'SW');
+  await p.eval(async students=>{
+    const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+    const db=await openStorage(),r=await getOne(db,'classes','class-4');
+    r.students=students.map(p=>({...p,fullName:p.displayName,displayName:'',active:true}));
+    await saveClass(db,r,r.revision);db.close();
+  },roster.students.slice(0,n));
+  await p.goto(base+'assessment.html');
+  await p.value('select:has(option[value="class-4"])','class-4');
+  await p.eval(()=>{for (const id of [0,2]) document.querySelector('[data-bank-control="topic-'+id+'"]').click();});
+  await text(p,'Регламент — 10 + 60 с');
+}
+async function begin(p) {
+  await p.click('Начать проверочную');
+  await text(p,'Вызвать первого ученика');
+  const url=await p.eval(()=>location.href);
+  await p.click('Вызвать первого ученика');
+  return url;
+}
+async function call(p) {
+  await visible(p,'.call-screen');
+  const s=await state(p);
+  eq(s.state,'calling');eq(s.queue[0],s.candidateId);
+  eq(await p.eval(()=>!!document.querySelector('.ticket-number,.timer,.task-text,.ticket-body,.grade,.attendance-list')),false);
+  eq(await p.eval(()=>document.querySelector('h1').textContent),'Ученик № '+s.classSnapshot.students.find(x=>x.id===s.candidateId).number);
+  return s;
+}
+async function refuseOnce(p,event) {
+  await p.eval(event=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(s,...args) {
+      const request=original.call(this,s,...args);
+      if(this.name==='sessions'&&s.events.slice(-2).some(e=>e.type===event)) {
+        IDBObjectStore.prototype.put=original;
+        window.failedSession=s;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  },event);
+}
+async function issue(p) {
+  await p.key('Enter');
+  await visible(p,'.ticket-number');
+  await wait(445);
+}
+async function mark(p,stop=false) {
+  await issue(p);
+  await p.key('4','Digit4');
+  if(stop)await text(p,'План выполнен');else await call(p);
+}
+async function dashboard(chrome,base,dir) {
+  const context=await chrome.context();
+  const p=await chrome.tab(context);
+  const shot=(name,full=false)=>p.screenshot(join(dir,'63-lesson-'+name+'.png'),full);
+  await p.size(1366,768);
+  await setup(p,base);
+  await p.click('Другое число');await p.value('#plan-target','23');
+  await text(p,'от 1 до 22');
+  await p.click('5 учеников');await p.click('5 мин');
+  await text(p,'В очереди 22 · План 5');await text(p,'6 мин 40 с');await text(p,'времени может не хватить');
+  await p.click('10 мин');
+  await p.value('input[type=date]','2025-10-01');
+  await p.value('input[maxlength="160"]','Пробный опрос');
+  await p.eval(()=>window.scrollTo(0,0));
+  await wait(200);await shot('setup',true);
+  for(const [w,h] of [[360,640],[390,844],[1024,768],[1366,768]]){
+    await p.size(w,h,w<500);
+    assert.ok(await fit(p),'настройка '+w);
+    if(w>=1024) assert.ok(await p.eval(()=>document.querySelector('.setup-review .primary').getBoundingClientRect().bottom<=innerHeight),'старт '+w);
+  }
+  await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  const url=await begin(p);
+  let s=await call(p);
+  const ids=s.queue;
+  eq(new Set(ids).size,22);
+  await p.eval(()=>{
+    const now=performance.now.bind(performance);
+    performance.now=()=>now()+15000;
+  });
+  await until(async()=> (await state(p)).segments[0].spent>=15000,'контрольная точка на вызове');
+  await p.key('2','Digit2');await p.key('к','KeyR');
+  eq((await state(p)).attempts.length,0);
+  await shot('call-1366');
+  await p.size(1024,768);
+  await shot('call-1024');
+  await p.key('ф','KeyA');await until(async()=>(await state(p)).candidateId===ids[1],'A');
+  await p.key('s','KeyS');await p.key('ы','KeyS');
+  await until(async()=>(await state(p)).candidateId===ids[2],'S');
+  await p.key('т','KeyN');await until(async()=>(await state(p)).candidateId===ids[3],'N');
+  s=await call(p);
+  eq([s.queue.at(-1),s.attempts.length,s.attendance[ids[0]],s.attendance[ids[2]]],[ids[1],0,'absent','today']);
+  await p.click('Вернуть предыдущего');
+  await until(async()=>(await state(p)).candidateId===ids[2],'возврат');
+  await p.key('и','KeyB');await text(p,'Вернуть экран');await p.key('b','KeyB');
+  await text(p,'Продолжить вызов');await p.click('Продолжить вызов');
+  eq((await call(p)).candidateId,ids[2]);
+  await p.key('Escape');await text(p,'При дублировании');
+  await p.click('Открыть меню учителя');await p.click('Добавить в очередь');
+  await until(async()=>(await state(p)).queue.length===22,'возврат в очередь');
+  await p.click('Вызвать следующим');await until(async()=>(await state(p)).queue[0]===roster.students[0].id,'ручной порядок');
+  await p.click('Возобновить');s=await call(p);
+  await p.goto(url);await text(p,'Восстановление проверочной');
+  await p.click('Продолжить вызов');eq((await call(p)).candidateId,s.candidateId);
+  const other=await chrome.tab(context);
+  await other.goto(url);await text(other,'открыта в другой вкладке');await other.close();
+  await refuseOnce(p,'issue');
+  await p.key('Enter');await text(p,'Не удалось сохранить');
+  eq((await state(p)).usedTicketIds,[]);
+  eq(await p.eval(()=>!!document.querySelector('.ticket-body')),false);
+  await p.key('Enter');await p.click('Повторить сохранение');await visible(p,'.ticket-number');
+  eq((await state(p)).currentAttemptId,await p.eval(()=>window.failedSession.currentAttemptId));
+  await p.key('Enter');await p.key('Enter','Enter',0,true);await p.key('2','Digit2');
+  await p.key('a','KeyA');await p.key('n','KeyN');
+  s=await state(p);eq([s.attempts.length,s.results.length,s.currentStudentId],[1,0,roster.students[0].id]);
+  await shot('ticket-1024');
+  await p.size(1366,768);await shot('ticket-1366');
+  await p.key('к','KeyR');await until(async()=>(await state(p)).attempts.length===2,'первая замена');
+  await p.key('r','KeyR');await until(async()=>(await state(p)).attempts.length===3,'вторая замена');
+  await p.key('s','KeyS');await call(p);
+  await p.key('Enter','NumpadEnter');await visible(p,'.ticket-number');await wait(450);
+  await refuseOnce(p,'grade');await p.key('4','Numpad4');await text(p,'Не удалось сохранить');
+  eq((await state(p)).results.length,0);await p.click('Повторить сохранение');
+  eq((await call(p)).results.length,1);
+  await p.key('z','KeyZ',2);await text(p,'Исправление результата');
+  await p.click('К предупреждению');await p.click('Открыть меню учителя');await p.click('Поставить 5');
+  await call(p);
+  for(let i=0;i<4;i++)await mark(p,i===3);
+  s=await state(p);eq([s.state,s.queue.length,countSegment(s),s.attempts.length],['stopped',17,5,8]);
+  await shot('stop');await p.goto(url);await text(p,'План выполнен');
+  await p.click('Продолжить');await p.click('Ещё один');await p.click('Начать отрезок');
+  await call(p);await mark(p,true);
+  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await p.goto(url);await p.click('Новый отрезок');await p.click('5 учеников');await p.click('Начать отрезок');
+  for(let i=0;i<5;i++){await call(p);await mark(p,i===4);}
+  s=await state(p);eq([s.results.filter(r=>!r.supersededAt).length,countSegment(s),new Set(s.usedTicketIds).size],[11,5,14]);
+  await p.click('Завершить проверочную');
+  await p.eval(()=>document.querySelector('dialog .primary').click());
+  await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
+  await text(p,'За этот урок 5 из 5 · За всю проверочную 11 из 22');
+  await text(p,'Не опрошен');await shot('results',true);
+  console.log('PASS T01–T07 T09 T11 T16 T17: офлайн 8Г, русская и английская раскладки, сбои Enter и отметки, блокировка второй вкладки, 11 учеников, 14 уникальных выдач');
+  await p.eval(async()=>{
+    const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+    const db=await openStorage(),r=await getOne(db,'classes','class-4');
+    r.students.shift();await saveClass(db,r,r.revision);db.close();
+  });
+  await p.goto(base+'assessment.html');await p.click('Повторить настройки');
+  await text(p,'В очереди 21 · План 5');
+  eq(await p.eval(async()=>[document.querySelector('input[type=date]').value===(await import('./js/ui.js')).today(),
+    document.querySelector('input[maxlength="160"]').value,document.querySelector('select:has(option[value=number])').value,
+    document.querySelector('[data-bank-control=version]').value,document.querySelectorAll('[data-student]:checked').length]),
+  [true,bank.topics.join(', '),'number',bank.key,21]);
+  await p.eval(async()=>{
+    const {openStorage,readAll}=await import('./js/storage.js');
+    const {loadBanks}=await import('./js/bank.js');
+    const {setupPage}=await import('./js/setup-ui.js');
+    const db=await openStorage(),data=await readAll(db);
+    document.querySelector('#app').replaceChildren(...setupPage(db,data,(await loadBanks()).filter(b=>b.id!=='ru-8-oge-9')));
+    db.close();
+  });
+  await p.click('Повторить настройки');await text(p,'недоступен. Выберите банк');
+  assert.ok(await p.eval(()=>document.querySelector('.setup-review .primary').disabled));
+  eq(p.issues,[]);await p.close();
+  console.log('PASS T19: новый состав, дата и безопасный режим имени, недоступная версия блокирует повтор');
+}
+
+export async function lessonBrowser(chrome,base,dir) {
+  await restorePhases(chrome,base);
+  await boundaries(chrome,base,dir);
+  await dashboard(chrome,base,dir);
+  for (const auto of [false,true]) await five(chrome,base,auto);
+}
+
+async function five(chrome,base,auto) {
+  const p=await chrome.tab(await chrome.context());
+  await p.size(1024,768);await setup(p,base);
+  await p.click('5 учеников');
+  if(auto)await p.click('Сразу открыть билет');
+  const url=await begin(p);
+  const latencies=[];
+  for(let i=0;i<5;i++){
+    if (!auto){
+      await call(p);
+      if (i===1) {
+        await p.click('Заблокировать');await visible(p,'#unlock-pin');await unlockFixture(p);
+        await p.click('Продолжить вызов');await call(p);
+      }
+      if (i%2)await p.click('Открыть билет');
+      else await p.key('Enter');
+    }
+    await visible(p,'.ticket-number');await wait(460);
+    const start=performance.now();
+    await p.key('4','Digit4');
+    await until(()=>p.eval((i,auto)=>i===4?document.body.innerText.includes('План выполнен'):
+      auto?document.querySelector('.projector-meta')?.textContent.includes('Опрошено '+(i+1)+' из'):
+      !!document.querySelector('.call-screen'),i,auto),'следующий экран');
+    latencies.push(Math.round(performance.now()-start));
+  }
+  const saved=await state(p);
+  eq([saved.results.length,saved.usedTicketIds.length,saved.queue.length,saved.stop],[5,5,17,'plan']);
+  await p.key('я','KeyZ',2);await text(p,'Исправление результата');
+  await p.click('К предупреждению');await p.click('Открыть меню учителя');
+  await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
+  await p.goto(url);await text(p,'Исправление результата');await p.click('К предупреждению');
+  await p.click('Открыть меню учителя');await p.click('Поставить 5');await text(p,'План выполнен');
+  const fixed=await state(p);eq(fixed.queue,saved.queue);eq(fixed.usedTicketIds,saved.usedTicketIds);
+  eq(p.issues,[]);await p.close();
+  console.log('PASS T06 T09 T11: 5/22, исправление на остановке, '+(auto?'авто':'вызов')+', от команды до обнаружения DOM, мс',latencies);
+}
+async function boundaries(chrome,base,dir) {
+  const p=await chrome.tab(await chrome.context());
+  await p.size(1024,768);await setup(p,base,2);
+  await p.click('Другое время');await p.value('#plan-minutes',1);
+  const url=await begin(p);const s=await call(p);
+  await p.eval(()=>{
+    const now=performance.now.bind(performance);
+    window.jump=0;
+    performance.now=()=>now()+window.jump;
+    window.jump+=60000;
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));
+    document.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',bubbles:true}));
+  });
+  await text(p,'Время опроса закончилось');
+  eq((await state(p)).candidateId,s.candidateId);
+  eq((await state(p)).attempts,[]);
+  await p.click('Продолжить');await p.click('5 мин');await p.click('Начать отрезок');await call(p);
+  await p.eval(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Отложить').focus());
+  await p.key('Enter');await until(async()=>(await state(p)).candidateId!==s.candidateId,'Enter по кнопке');
+  await wait(440);await p.click('Отложить');await text(p,'Все вызовы отложены');
+  await p.click('Вернуться к отложенным');await call(p);
+  await p.click('Не сегодня');await until(async()=>(await state(p)).queue.length===1,'остался один');
+  await wait(440);await p.key('n','KeyN');await text(p,'Нет доступных вызовов');
+  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  eq((await state(p)).attempts.length,0);
+  await p.goto(url);await p.click('Новый отрезок');
+  await p.eval(()=>document.querySelector('dialog input[type=checkbox]').click());
+  await p.click('5 мин');await p.click('Начать отрезок');
+  eq((await call(p)).queue.length,2);
+  for(const [w,h] of [[360,640],[390,844],[1024,768],[1366,768]]){
+    await p.size(w,h,w<500);
+    assert.ok(await fit(p));
+    assert.ok(await p.eval(()=>[...document.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=innerWidth)));
+    if(w<500)await p.screenshot(join(dir,'63-lesson-call-'+w+'.png'));
+  }
+  await p.key('а','KeyF');await until(()=>p.eval(()=>!!document.fullscreenElement),'полный экран');
+  await p.eval(()=>document.exitFullscreen());await text(p,'При дублировании');
+  await p.click('Назад');await p.click('Продолжить вызов');await call(p);
+  await issue(p);
+  await p.eval(()=>{const now=performance.now.bind(performance);performance.now=()=>now()+305000;});
+  await text(p,'Завершите ответ');await text(p,'Время истекло');
+  await until(async()=>(await state(p)).segments.at(-1).spent>=305000,'общее время после нуля');
+  await p.key('4','Digit4');await text(p,'Время опроса закончилось');
+  await until(async()=>(await state(p)).state==='stopped','остановка после оценки');
+  const ended=await state(p);
+  eq([ended.attempts.length,ended.results.length,ended.queue.length],[1,1,1]);
+  eq(p.issues,[]);await p.close();
+  console.log('PASS T08 T09 T10 T22: Enter на границе, фокус, круг S, все N, сохранение без выдач, явный возврат, fullscreen, истечение во время ответа');
+}
+
+async function restorePhases(chrome,base) {
+  const source=await chrome.tab(await chrome.context());
+  await setup(source,base,6);await source.click('Другое число');
+  await source.value('#plan-target',1);
+  await begin(source);await call(source);
+  for (const phase of ['calling','active','stopped']) {
+    if(phase==='active') await issue(source);
+    if(phase==='stopped') {await source.key('4','Digit4');await text(source,'План выполнен');}
+    const original=await state(source);
+    const file=await source.eval(async()=>{
+      const {openStorage,readAll}=await import('./js/storage.js');
+      const {backup}=await import('./js/results.js');
+      const db=await openStorage(),data=await readAll(db);db.close();
+      return JSON.stringify(await backup(data,'oralis-session'));
+    });
+    const p=await chrome.tab(await chrome.context());await p.goto(base);
+    assert.ok(await p.eval(async file=>{
+      const {openStorage,readAll,importStorage}=await import('./js/storage.js');
+      const {parseBackup}=await import('./js/results.js');
+      const db=await openStorage();
+      try {
+        const good=await parseBackup(file);
+        const bad=structuredClone(good);
+        bad.sessions[0].queue.push('чужой');
+        try {await importStorage(db,bad,'merge');return false;} catch {}
+        if((await readAll(db)).sessions.length) return false;
+        await importStorage(db,good,'merge');return true;
+      } finally {db.close();}
+    },file));
+    const copy=await state(p);
+    eq(copy.state,phase);eq(copy.queue,original.queue);eq(copy.results,original.results);
+    eq(copy.usedTicketIds,original.usedTicketIds);
+    await p.goto(base+'assessment.html?id='+copy.id);
+    if(phase==='stopped')await text(p,'План выполнен');
+    else {
+      await text(p,'Восстановление проверочной');
+      await p.click(phase==='calling'?'Продолжить вызов':'Продолжить ответ');
+      await visible(p,phase==='calling'?'.call-screen':'.ticket-number');
+      const restored=await state(p);
+      eq(restored.candidateId,original.candidateId);eq(restored.currentAttemptId,original.currentAttemptId);
+      eq(restored.usedTicketIds,original.usedTicketIds);
+    }
+    eq(p.issues,[]);await p.close();
+  }
+  await source.close();
+  console.log('PASS T15: три изолированных импорта, проверка до записи, восстановление вызова, открытого ответа и остановки');
+}

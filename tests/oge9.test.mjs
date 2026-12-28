@@ -75,7 +75,7 @@ test('ОГЭ № 9: выдача без повторов, совместная �
   const roster={...group,students,archived:false,revision:0,updatedAt:0};
   const sessions=[oge2,bank].map((b)=>{
     let session=createSession(roster,b,{present:students.map(({id})=>id),title:b.title,date:'2026-12-13',
-      topics:b.topics,settings:{reading:b.reading,answer:b.answer,planned:70,nameMode:'number'}},()=>0,0);
+      topics:b.topics,settings:{delivery:'auto',reading:b.reading,answer:b.answer,planned:70,nameMode:'number'}},()=>0,0);
     for (const cmd of [{type:'begin'},{type:'replace',reason:'technical'},{type:'defer'},
       ...[5,3,4,2,5,4].map((grade)=>({type:'grade',grade}))]) {
       session=transition(session,cmd,b,{now:session.updatedAt+500,elapsed:100,rng:()=>0});

@@ -23,7 +23,7 @@ const rosters=fixtureClasses.map((r)=>({...r,archived:false,revision:0,updatedAt
 const class7=rosters[0];
 const scenario=json('tests/fixtures/scenario_7a.json');
 const config=(r=class7)=>({present:r.students.map((p)=>p.id),title:'Причастие',date:'2026-12-07',
-  topics:['Причастие'],settings:{reading:10,answer:80,nameMode:'short',planned:70}});
+  topics:['Причастие'],settings:{delivery:'auto',reading:10,answer:80,nameMode:'short',planned:70}});
 const start=(cfg=config(),b=bank)=>createSession(class7,b,cfg,()=>0.99999,0);
 const run=(s,type,options={},b=bank,elapsed=0)=>transition(s,{type,...options},b,{rng:()=>0,now:(s.updatedAt??0)+1000,elapsed});
 const eq=(a,b)=>assert.deepEqual(a,b);

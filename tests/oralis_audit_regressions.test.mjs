@@ -14,7 +14,7 @@ const original=adaptBank(JSON.parse(file(new URL('../data/catalog.json',import.m
 const hash=createHash('sha256').update(bytes).digest('hex');
 const bank=await sealBank({...original,hash,key:original.id+'@'+original.version+'#'+hash});
 const roster={id:'audit-class',name:'7А',students:[1,2].map(n=>({id:'s'+n,fullName:'Тест '+n,displayName:'',active:true})),revision:0,archived:false,updatedAt:1};
-const cfg={present:['s1','s2'],title:'Причастие',date:'2026-12-07',topics:['Причастие'],settings:{reading:10,answer:80,nameMode:'short',planned:70}};
+const cfg={present:['s1','s2'],title:'Причастие',date:'2026-12-07',topics:['Причастие'],settings:{delivery:'auto',reading:10,answer:80,nameMode:'short',planned:70}};
 const create=(b=bank,c=cfg)=>createSession(roster,b,c,()=>0.99999,0);
 const run=(s,type,opts={},b=bank,elapsed=1000)=>transition(s,{type,...opts},b,{now:s.updatedAt+1000,elapsed,rng:()=>0});
 const pack=(s,b=bank)=>backup({classes:[roster],sessions:[s],banks:[b]});

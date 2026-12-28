@@ -17,7 +17,7 @@ const roster={id:'audit103',name:'7А',archived:false,revision:0,updatedAt:0,stu
   {id:'absent',fullName:'Примерова Кира',displayName:'',active:true}
 ]};
 const cfg={present:['one','two','three'],title:'Проверочная для теста',date:'2026-12-07',topics:bank.topics,
-  settings:{reading:10,answer:80,planned:70,nameMode:'number'}};
+  settings:{delivery:'auto',reading:10,answer:80,planned:70,nameMode:'number'}};
 const draft=(group=roster,settings=cfg)=>createSession(group,bank,settings,()=>.999,0);
 const run=(s,type,options={})=>transition(s,{type,...options},bank,{now:s.updatedAt+500,elapsed:100,rng:()=>0});
 const completed=(group=roster)=>{

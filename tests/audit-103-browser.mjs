@@ -32,7 +32,7 @@ async function seedClasses(page) {
       const b=await saveClass(db,{...second,students:[{id:'separate',fullName:'Списков Алексей',displayName:'',active:true}]},second.revision);
       async function seed(group,title,commands) {
         let s=createSession(group,bank,{present:group.students.map((p)=>p.id),title,topics:bank.topics,date:'2026-12-07',
-          settings:{reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
+          settings:{delivery:'auto',reading:10,answer:80,planned:70,nameMode:'number'}},()=>.999);
         for (const command of commands) s=transition(s,command,bank,{now:s.updatedAt+500,elapsed:100,rng:()=>0});
         await saveSession(db,s,undefined,bank);
         return s.id;

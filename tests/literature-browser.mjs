@@ -144,12 +144,14 @@ async function setup(chrome,base,screenshots) {
 
 async function projectorLayout(chrome,base,screenshots) {
   const page=await chrome.tab(await chrome.context());
-  const viewports=[[1366,768],[1280,720],[1024,768],[1920,1080],[1092,614]];
+  const viewports=[[1366,768],[1280,720],[1024,768],[1920,1080],[1092,614],[1024,768,true],[1366,768,true]];
   try {
     await page.goto(base+'assessment.html');
     const stats=[];
-    for (const [width,height] of viewports) {
+    for (const [width,height,full=false] of viewports) {
       await page.size(width,height);
+      if (full) await page.eval(()=>document.documentElement.requestFullscreen());
+      assert.equal(await page.eval(()=>!!document.fullscreenElement),full);
       const measured=await page.eval(async ()=>{
         const {loadBanks}=await import('./js/bank.js');
         const {createSession,transition}=await import('./js/session.js');
@@ -161,7 +163,7 @@ async function projectorLayout(chrome,base,screenshots) {
         const results=[];
         const mk=(bank,index)=>{
           const s=createSession(roster,bank,{present:['p'],topics:bank.topics,date:'2026-12-08',title:'Проба',
-            settings:{reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
+            settings:{delivery:'auto',reading:bank.reading,answer:bank.answer,planned:50,nameMode:'number'}});
           return projector(transition(s,{type:'begin'},bank,{rng:()=>(index+.5)/bank.tickets.length}),bank,{});
         };
         window.showLiterature=(id,number,version)=>{
@@ -203,7 +205,8 @@ async function projectorLayout(chrome,base,screenshots) {
         assert.equal(row.invalid,0);
         assert.ok(row.min>=22);
       }
-      stats.push({width,height,results:measured});
+      stats.push({width,height,full,results:measured});
+      if (full) {await page.eval(()=>document.exitFullscreen());continue;}
       if (width===1024||width===1366||width===1280||width===1920||width===1092) {
         for (const [index,book] of books.entries()) {
           if (width===1280&&index===0||width===1920&&index===1||width===1092&&index===0) continue;
@@ -410,6 +413,7 @@ async function continuationBrowser(chrome,base,temp,screenshots,{book,previous,c
     assert.equal(await val(page,answer),'50');
     await select(page);
     await page.value('input[maxlength="160"]','Синтетическая проверочная по главам '+range);
+    await page.click('Сразу открыть билет');
     await page.click('Начать проверочную');
     await visible(page,'Вызвать первого ученика');
     const url=await page.eval(()=>location.href);
@@ -566,6 +570,7 @@ async function runClass(page,base,screenshots,{bank,count,classId,name},offline)
   }
   await page.value(selectClass,classId);
   await page.value('input[maxlength="160"]',name);
+  await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   if (bank.subject===lit) await page.click('Начать с этим резервом');
   await visible(page,'Вызвать первого ученика');

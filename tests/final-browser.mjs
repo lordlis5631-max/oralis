@@ -69,7 +69,7 @@ async function checkProjectorLayout(page,shots) {
       const {projector}=await import('./js/projector.js');
       const root=document.querySelector('#app');
       const draft=createSession({id:'fixture',name:'8А',students:[{id:'x',fullName:'Фикстуров Ученик',active:true}]},bank,
-        {present:['x'],title:'Проба',date:'2026-12-21',topics:bank.topics,settings:{reading:10,answer:60,planned:60,nameMode:'number'}});
+        {present:['x'],title:'Проба',date:'2026-12-21',topics:bank.topics,settings:{delivery:'auto',reading:10,answer:60,planned:60,nameMode:'number'}});
       function show(i) {
         const session=transition(draft,{type:'begin'},bank,{rng:()=>(i+.5)/60});
         const {node,measure}=projector(session,bank,{});
@@ -141,6 +141,7 @@ export async function finalBrowser(chrome,base,temp,shots) {
     await page.screenshot(join(shots,'62-final-setup.png'));
     await until(()=>page.eval(()=>!!navigator.serviceWorker.controller),'офлайн-кэш');
     await page.call('Network.emulateNetworkConditions',offline);
+    await page.click('Сразу открыть билет');
     await page.click('Начать проверочную');
     await page.click('Начать с этим резервом');
     await contains(page,'Вызвать первого ученика');

@@ -95,7 +95,7 @@ test('Final session: second series survives pause, replace, defer and backup; ex
   const roster={id:'final-fixture',name:'8А',archived:false,revision:0,updatedAt:0,
     students:Array.from({length:35},(_,i)=>({id:'s'+i,fullName:'Фикстуров Ученик '+i,displayName:'',active:true}))};
   let session=createSession(roster,bank,{title:'Итоговая проба',date:'2026-12-21',present:roster.students.map((s)=>s.id),
-    topics:bank.topics,settings:{reading:10,answer:60,planned:60,nameMode:'number'}},()=>.9);
+    topics:bank.topics,settings:{delivery:'auto',reading:10,answer:60,planned:60,nameMode:'number'}},()=>.9);
   const step=(type,extra={},value=.9)=>{session=transition(session,{type,...extra},bank,{now:session.updatedAt+400,elapsed:300,rng:()=>value});};
   step('begin');
   assert.ok(Number(session.usedTicketIds[0].slice(-3))>30);

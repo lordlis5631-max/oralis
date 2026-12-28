@@ -1,3 +1,5 @@
+import {planControls} from './plan-ui.js';
+import {forecast,duration,lessonProgress,deliveryText,segment} from './lesson.js';
 import {numberStudents,studentLabels} from './student-names.js';
 import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,formatDate,today} from './ui.js';
 import {verifiedTiming} from './bank.js';
@@ -8,7 +10,7 @@ import {localGet,localSet,saveSession} from './storage.js';
 import {finalBankId} from './final-bank.js';
 
 export function keyboardHelp() {
-  const keys=[['2–5','Поставить отметку'],['R','Заменить билет'],['S','Отложить ответ'],['Пробел','Пауза / продолжить'],
+  const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['N','Не сегодня'],['2–5','Поставить отметку'],['R','Заменить билет'],['S','Отложить ответ'],['Пробел','Пауза / продолжить'],
     ['Ctrl+Z','Отменить оценивание'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
   return h('details',{},h('summary',{},'Клавиши управления'),
     h('div',{class:'grid'},keys.map(([key,text])=>h('p',{},h('kbd',{},key),' ',text))));
@@ -38,6 +40,7 @@ export function setupPage(db,data,banks,loadError) {
   const continuation=h('div');
   const description=h('p',{class:'muted'});
   const summary=h('div',{class:'bank-summary muted'});
+  const caption=h('strong',{class:'plan-caption'});
   const overview=h('div',{class:'setup-metrics'});
   const selected=h('strong',{class:'numeric'});
   const title=input(bank?.topics.join(', ')??'',{maxlength:160,required:true});
@@ -46,19 +49,53 @@ export function setupPage(db,data,banks,loadError) {
   const answer=input(bank?.answer??80,{type:'number',min:10,max:300,step:1,required:true});
   const mean=input(plannedTime(bank),{type:'number',min:10,max:360,step:1});
   const nameMode=select(nameModes,'number');
+  const plan=planControls(update);
+  const quick=h('div',{class:'quick-start'});
+  const repeatMessage=h('div',{'aria-live':'polite'});
+  let missing=false;
+  function quickStart() {
+    const last=data.sessions.filter(s=>s.classId===roster?.id&&s.state!=='cancelled').sort((a,b)=>b.createdAt-a.createdAt)[0];
+    quick.hidden=!last;
+    missing=false;
+    repeatMessage.replaceChildren();
+    if (!last) return;
+    quick.replaceChildren(row(h('strong',{},'Быстрый старт · '+roster.name),
+      btn('Повторить настройки',()=>{
+        const chosen=banks.find(b=>b.key===last.bankKey&&last.topics.every(t=>b.topics.includes(t)));
+        if (!chosen) {
+          missing=true;
+          repeatMessage.replaceChildren(notice('Банк v'+last.bankVersion+' недоступен. Выберите банк и версию вручную.',
+            'warning'),btn('Выбрать текущий банк',()=>changeBank(picker.current)));
+          update();
+          return;
+        }
+        picker.openBank(banks,chosen,last.topics);
+        title.value=last.topics.join(', ');
+        date.value=today();
+        nameMode.value='number';
+        reading.value=last.settings.reading;
+        answer.value=last.settings.answer;
+        mean.value=last.settings.planned??plannedTime(chosen);
+        plan.set({...last.settings,...segment(last)});
+        attendanceRows(true);
+        repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
+      })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),repeatMessage);
+  }
   const start=btn('Начать проверочную',startSession,'primary');
   function settings() {
-    return {reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
+    return {...plan.value,reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
   }
   function attendanceRows(reset=false) {
     const students=numberStudents(roster?.students??[]).filter((p)=>p.active);
     const names=studentLabels(students,'full',{includeShortMatches:true});
     if (reset) {
+      quickStart();
       present=new Set(students.map((p)=>p.id));
       const saved=unfinished.filter((session)=>session.classId===roster?.id);
       continuation.replaceChildren(...(saved.length?[card(h('h2',{},'Незавершённые проверочные'),
         h('div',{class:'list'},saved.map((session)=>row(h('div',{},h('strong',{},session.title),
-          muted(formatDate(session.date)+' · На проекторе — '+projectorMode(session))),
+          muted(formatDate(session.date)+' · На проекторе — '+projectorMode(session)),
+          muted(deliveryText(session)+' · '+lessonProgress(session))),
           resumeLink(session,'Продолжить проверочную')))))]:[]));
       continuation.hidden=!saved.length;
     }
@@ -72,6 +109,8 @@ export function setupPage(db,data,banks,loadError) {
     return bank?.subject===literatureSubject?bank.answer:70;
   }
   function changeBank({bank:next}) {
+    missing=false;
+    repeatMessage.replaceChildren();
     if (bank?.key!==next?.key) {
       if (bank) drafts.set(bank.key,[title.value,reading.value,answer.value,mean.value]);
       if (next) {
@@ -87,7 +126,7 @@ export function setupPage(db,data,banks,loadError) {
   }
   function reason() {
     const timing=settings();
-    return loadError?.message || picker.current.issue || (!roster?'Создайте класс, чтобы начать проверочную.':'') ||
+    return loadError?.message || (missing?'Подтвердите выбор доступной версии банка.':'') || picker.current.issue || (!roster?'Создайте класс, чтобы начать проверочную.':'') ||
       (!title.value.trim()||!date.value?'Заполните название и дату.':'') ||
       selection(bank,picker.current.topics,timing,present.size) ||
       (!Number.isInteger(timing.planned)||timing.planned<10||timing.planned>360?'Укажите 10–360 секунд для планового времени.':'');
@@ -107,13 +146,26 @@ export function setupPage(db,data,banks,loadError) {
       const questions=bank.tickets.reduce((total,ticket)=>total+ticket.blocks.reduce((n,block)=>n+block.items.length,0),0);
       description.textContent='Готовый комплект · Вопросов: '+questions+' · Билетов: '+bank.tickets.length;
     }
+    plan.capacity(present.size);
+    const n=timing.target??present.size;
+    const valid=n>0&&Number.isInteger(n)&&n<=present.size;
+    const pace=valid&&bank&&verifiedTiming(timing.reading,timing.answer)?
+      forecast(data.sessions,roster?.id,bank.key,timing,n):null;
+    const size=bank?.tickets.length;
+    caption.textContent='В очереди '+present.size+' · План '+(valid?n:'—')+
+      (timing.minutes?' · '+timing.minutes+' мин':'');
     overview.replaceChildren(...[
-      metric('Участники',selected.textContent,'Присутствующие / списочный состав'),
-      metric('Билеты',bank?.tickets.length??'—',bank?'Резерв после первой выдачи каждому: '+Math.max(0,bank.tickets.length-present.size):null),
-      metric('Максимум',bank&&verifiedTiming(timing.reading,timing.answer)?mins(estimate(present.size,timing.reading+timing.answer)):'—','Без замен и пауз'),
-      metric('План',bank&&Number.isFinite(timing.planned)?mins(estimate(present.size,timing.planned)):'—','По среднему времени ответа'),
+      metric('Билеты',size??'—',bank&&valid?(timing.target?'Первые выдачи: '+n+' · Резерв: ':
+        'Резерв после первой выдачи каждому: ')+Math.max(0,size-n):null),
+      metric('По регламенту',pace?duration(pace.base):'—','Смена ученика — 10 с'),
+      pace&&h('p',{class:'small muted'},'С организацией (+5 мин) — '+mins(estimate(n,timing.reading+timing.answer))+
+        (Number.isFinite(timing.planned)?' · По среднему вручную — '+mins(estimate(n,timing.planned)):'')+'.'),
+      pace?.expected&&h('p',{class:'small'},'По истории — '+duration(pace.expected)+'. Медиана времени открытого билета с обсуждением — '+
+        duration(pace.median)+' ('+pace.n+' ответов).'),
       issue?(issue!==picker.current.issue?notice(issue,loadError?'danger':'warning'):null):
-        bank.tickets.length<present.size*3?notice('Билетов меньше трёх на ученика. Понадобится подтверждение.'):null].filter(Boolean));
+        size<n*3?notice('Билетов меньше трёх на ученика. Понадобится подтверждение.'):null,
+      !issue&&timing.minutes&&Math.max(pace.base,pace.expected??0)>timing.minutes*60&&notice('По расчёту времени может не хватить. Начать можно.')
+    ].filter(Boolean));
   }
   async function save() {
     if (saving||reason()) return;
@@ -129,26 +181,25 @@ export function setupPage(db,data,banks,loadError) {
   }
   function startSession() {
     if (reason()) return;
-    if (bank.tickets.length>=present.size*3) {void save();return;}
+    if (bank.tickets.length>=(settings().target??present.size)*3) {void save();return;}
     modal('Малый резерв билетов',muted('При заменах банк может закончиться до завершения работы. Продолжить с текущим запасом?'),(close)=>
       btn('Начать с этим резервом',()=>{close();void save();},'primary'));
   }
   for (const element of [date,title,reading,answer,mean]) element.addEventListener('input',update);
   attendanceRows(true);
   return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,continuation,
-    h('div',{class:'split'},h('div',{class:'stack'},
-      card(h('h2',{},'Банк билетов'),picker.node,description),
-      card(h('h2',{},'Класс и посещаемость'),h('div',{class:'grid'},
+    h('div',{class:'split setup-layout'},h('div',{class:'stack'},
+      card(h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{
           roster=classes.find((c)=>c.id===id);attendanceRows(true);
-        })):link('Создать класс','./classes.html'),field('Дата',date)),
-        h('div',{class:'row between'},h('p',{},'Присутствуют ',selected),row(
+        })):link('Создать класс','./classes.html'),field('Дата',date)),quick),
+      card(h('h2',{},'Банк билетов'),picker.node,description),
+      card(h('div',{class:'row between'},h('h2',{},'Присутствуют ',selected),row(
           btn('Отметить всех',()=>attendanceRows(true),'quiet'),btn('Снять отметки',()=>{present.clear();attendanceRows();},'quiet'))),
         attendance),
       card(h('h2',{},'Название и регламент'),field('Название проверочной',title),
         h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
         field('Имя на проекторе',nameMode)),muted('Очередь перемешивается при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),
-      h('aside',{class:'card setup-review'},h('h2',{},'Перед началом'),summary,overview,start,
-        h('p',{class:'muted small'},'В расчёт входят 10 с на смену и 5 мин на организацию. Замены и паузы увеличивают время.'),keyboardHelp()))];
+      h('aside',{class:'card setup-review'},h('h2',{},'План опроса'),summary,plan.node,caption,start,overview,keyboardHelp()))];
 }
 

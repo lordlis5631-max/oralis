@@ -41,6 +41,7 @@ async function attendanceAndMigration(chrome,base,screenshots) {
   await page.eval(()=>document.querySelector('input[data-student="two"]').click());
   await contains(page,'1 из 2');
   await page.screenshot(join(screenshots,'24-aud08-attendance-legacy-names.png'));
+  await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   await contains(page,'Вызвать первого ученика');
   const saved=(await read(page)).sessions[0];
@@ -68,7 +69,7 @@ async function seedSessions(page) {
       {id:'two',fullName:'Сценариев Андрей',displayName:'',active:true}
     ]},original.revision);
     const options={present:['one','two'],date:'2026-12-07',topics:bank.topics,
-      settings:{reading:10,answer:80,planned:70,nameMode:'number'}};
+      settings:{delivery:'auto',reading:10,answer:80,planned:70,nameMode:'number'}};
     const sessions=[];
     for (const title of ['Работа для удаления','Проверочная для сверки']) {
       let s=createSession(roster,bank,{...options,title},()=>.99,0);

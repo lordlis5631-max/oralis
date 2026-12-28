@@ -30,11 +30,12 @@ export function projector(session,bank,actions) {
       panel=row(btn('Приостановить',actions.pause),btn('Заменить билет',actions.replace),
         btn('Отложить',actions.defer),btn('Полный экран',actions.fullscreen),btn('Меню учителя',actions.menu),actions.lock,
         ...[2,3,4,5].map((grade)=>btn(String(grade),()=>actions.grade(grade),'',{'aria-label':'Поставить '+grade})));
+      panel.append(h('span',{class:'small muted'},'2–5 — отметка · R — замена · S — отложить · Пробел — пауза'));
       controls.append(panel);
     }
     toggle.setAttribute('aria-expanded',String(!!panel));
   },'quiet',{'aria-expanded':'false'});
-  const controls=h('div',{class:'controls'},toggle);
+  const controls=h('div',{class:'controls'},actions.budget,toggle);
   const hint=h('p',{class:'scroll-hint',hidden:true},'Для продолжения условия прокрутите экран вниз.');
   const node=h('main',{class:'projector',id:'main'},h('div',{class:'projector-inner'},
     h('header',{class:'projector-head'},

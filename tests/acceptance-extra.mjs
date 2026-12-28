@@ -176,6 +176,7 @@ async function timer(chrome,base,temp) {
   await page.goto(base+'assessment.html');
   await page.value('input[type=number][min="0"]','0');
   await page.value('input[type=number][max="300"]','10');
+  await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   await contains(page,'Вызвать первого ученика');
   await page.click('Вызвать первого ученика');
@@ -221,6 +222,7 @@ export async function projectorNamesOnResume(chrome,base,screenshots) {
       const select='label.field:has(option[value="full"]) select';
       assert.equal(await page.eval((selector)=>document.querySelector(selector).value,select),'number');
       await page.value(select,mode);
+      await page.click('Сразу открыть билет');
       await page.click('Начать проверочную');
       await contains(page,'Вызвать первого ученика');
       await page.click('Вызвать первого ученика');
@@ -297,7 +299,7 @@ async function catalogsAndZoom(chrome,base) {
       ]}))
     }),hash,key:id+'@'+version+'#'+hash};
     const s=createSession(r,alt,{present:['s0','s1','s2'],topics:alt.topics,date:'2026-12-07',title:'Тестовый банк',
-      settings:{reading:0,answer:15,nameMode:'short',planned:15}},()=>0);
+      settings:{delivery:'auto',reading:0,answer:15,nameMode:'short',planned:15}},()=>0);
     s.state='unfinished';
     await saveSession(db,s,undefined,alt);db.close();
     return {bank:alt.key,id:s.id};
@@ -330,11 +332,12 @@ async function catalogsAndZoom(chrome,base) {
   await contains(page,'Уникальных билетов меньше');
   await reserve(30);
   await contains(page,'Резерв после первой выдачи каждому: 0');
+  await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   await contains(page,'Малый резерв билетов');
   await page.click('Отмена');
   await page.goto(base+'assessment.html?id='+data.id);
-  await page.click('Продолжить ответ');
+  await page.click('Продолжить текущий отрезок');
   await contains(page,'v2.1.0');
   assert.equal(await page.eval(()=>document.querySelectorAll('.ticket-block').length),2);
   assert.ok(await page.eval(()=>document.querySelector('.ticket-block .task-text').textContent.includes('Назовите исходный глагол отдельно.')));
@@ -445,6 +448,7 @@ async function persistentRestart(base,temp) {
       await saveClass(db,r,r.revision);db.close();
     });
     await page.goto(base+'assessment.html');
+    await page.click('Сразу открыть билет');
     await page.click('Начать проверочную');
     await contains(page,'Вызвать первого ученика');
     await page.click('Вызвать первого ученика');

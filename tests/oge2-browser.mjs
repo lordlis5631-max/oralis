@@ -189,6 +189,7 @@ async function assessment(chrome,base,screenshots,bank,legacy) {
     assert.ok(await page.eval(()=>[...document.querySelectorAll('.metric')]
       .some((metric)=>metric.querySelector('span')?.textContent==='Билеты'&&metric.querySelector('strong')?.textContent==='60')));
     await shot(page,screenshots,'53-oge2-setup');
+    await page.click('Сразу открыть билет');
     await page.click('Начать проверочную');
     await text(page,'Вызвать первого ученика');
     const url=await page.eval(()=>location.href);

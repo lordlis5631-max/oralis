@@ -3,7 +3,8 @@ import {causes,canContinue,transition,uid,isLive} from './session.js';
 import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
 import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
-import {calculate,rowsFor,tables,resultsCsv,backup,download} from './results.js';
+import {countSegment,lessonProgress,deliveryText} from './lesson.js';
+import {lessonFields,calculate,rowsFor,tables,resultsCsv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
 const describe=(context)=>contextCaption(context)+' · v'+context.version+' · '+context.reading+' + '+context.answer+' с';
@@ -13,7 +14,8 @@ export function historyList(sessions,banks=[],deleteEntry) {
   const sorted=[...sessions].sort((a,b)=>b.updatedAt-a.updatedAt);
   return sorted.length?h('div',{class:'history-list'},sorted.map((s)=>h('article',{class:'history-item'},
     h('div',{},h('h3',{},s.classSnapshot.name+' · '+s.title),
-      h('p',{class:'muted small'},formatDate(s.date)+' · '+describe(sessionContext(s,byKey.get(s.bankKey))))),
+      h('p',{class:'muted small'},formatDate(s.date)+' · '+describe(sessionContext(s,byKey.get(s.bankKey)))),
+      h('p',{class:'small'},deliveryText(s)+' · '+lessonProgress(s))),
     h('span',{class:'pill '+(s.state==='completed'?'success':canContinue(s)?'warning':'')},labels[s.state]),
     row(link('Ведомость','./history.html?id='+encodeURIComponent(s.id),'quiet'),deleteEntry&&
       actionMenu('Проверочная '+s.classSnapshot.name+' · '+s.title,btn('Удалить проверочную',()=>deleteEntry(s),'danger')))))):
@@ -196,7 +198,11 @@ export function historyPage(db,data,id) {
       h('div',{class:'grid history-filters'},field('Поиск по ФИ',search),
         field('Порядок',select([['name','По алфавиту'],['call','По порядку вызова']],order,(value)=>{order=value;drawRows();}))),
       table,compact&&h('details',{},h('summary',{},'Экспорт и банк для ключей'),exports)),
-      card(h('h2',{},'Сводка работы'),h('div',{class:'grid'},
+      card(h('h2',{},'Сводка работы'),h('strong',{},lessonProgress(s)),
+        h('div',{class:'lesson-summary'},lessonFields(s,m).map(([label,value])=>h('p',{},label+' · ',h('strong',{},value)))),
+        s.segments?.length>1&&h('details',{},h('summary',{},'Все отрезки'),
+          s.segments.map((part,i)=>h('p',{},'Отрезок '+(i+1)+' · '+countSegment(s,part)+' из '+(part.target??part.capacity)+
+            ' · '+(part.accurate?Math.round(part.spent/1000)+' с':'время недоступно')))),h('div',{class:'grid'},
         h('div',{class:'stack'},h('p',{},'Отсутствовали: '+m.absent+' · не оценены: '+m.ungraded+' · отложены: '+m.deferred),
           h('p',{},'Доля 4–5 среди '+m.checked+' оценённых: '+fmt(m.quality,percent)),
           h('p',{},'Распределение: '+Object.entries(m.distribution).map(([g,n])=>g+' — '+n).join(' · ')),

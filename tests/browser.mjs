@@ -13,6 +13,7 @@ import {oge2Browser} from './oge2-browser.mjs';
 import {oge9Browser} from './oge9-browser.mjs';
 import {nnBrowser} from './nn-browser.mjs';
 import {securityBrowser} from './security-browser.mjs';
+import {lessonBrowser} from './lesson-browser.mjs';
 import {finalBrowser} from './final-browser.mjs';
 
 const screenshots=resolve(process.env.ORALIS_SCREENSHOTS??'docs/screenshots');
@@ -142,6 +143,7 @@ async function cycle(chrome,context,base,temp,offline=false) {
   await page.click('Отметить всех');
   await setChecked(page,'[data-student]',scenario.initialAbsentIds.map((id)=>Number(id.slice(-3))-1));
   assert.ok(await found(page,'27 из 30'));
+  await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   await waitText(page,'Готовы начать проверочную?');
   const url=await page.eval(()=>location.href);
@@ -402,7 +404,7 @@ async function layout(chrome,base,context) {
       const p={id:'p',fullName:'Испытательная Александра-Виктория Константиновна',displayName:'',active:true};
       const root=document.querySelector('#app');
       const source=createSession({id:'c',name:'7А',students:[p]},bank,{present:['p'],topics:bank.topics,title:'Причастие',date:'2026-12-07',
-        settings:{reading:10,answer:80,nameMode:'full',planned:70}},()=>0);
+        settings:{delivery:'auto',reading:10,answer:80,nameMode:'full',planned:70}},()=>0);
       const s=transition(source,{type:'begin'},bank,{rng:()=>0});
       let longest={height:0,length:0}, over=0, min=Infinity;
       for(const ticket of bank.tickets) {
@@ -503,6 +505,7 @@ async function layout(chrome,base,context) {
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   await mkdir(screenshots,{recursive:true});
+  if (process.argv.includes('--lesson')) return lessonBrowser(chrome,base,screenshots);
   if (process.argv.includes('--final')) {
     await finalBrowser(chrome,base,temp,screenshots);
     return;
@@ -555,5 +558,6 @@ await isolated(async (chrome,base,temp)=>{
   await oge9Browser(chrome,base,temp,screenshots);
   await nnBrowser(chrome,base,temp,screenshots);
   await securityBrowser(chrome,base,screenshots);
+  await lessonBrowser(chrome,base,screenshots);
 });
 

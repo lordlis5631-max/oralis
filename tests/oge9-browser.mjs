@@ -135,7 +135,7 @@ async function projectorLayout(chrome,base,dir,bank) {
         const {projector}=await import('./js/projector.js');
         const roster={id:'demo',name:'8А',students:[{id:'s',fullName:'Тестовый Ученик',active:true}]};
         const draft=createSession(roster,bank,{title:bank.title,topics:bank.topics,present:['s'],date:'2026-12-13',
-          settings:{reading:10,answer:60,planned:70,nameMode:'number'}});
+          settings:{delivery:'auto',reading:10,answer:60,planned:70,nameMode:'number'}});
         const show=(index)=>{
           const session=transition(draft,{type:'begin'},bank,{rng:()=>(index+.5)/bank.tickets.length});
           const view=projector(session,bank,{});
@@ -198,6 +198,7 @@ async function assessment(chrome,base,dir,bank) {
     assert.equal(await page.eval((s)=>document.querySelector(s).value,version),bank.key);
     assert.ok(await page.eval(()=>[...document.querySelectorAll('button')].some((b)=>b.textContent==='Начать проверочную'&&!b.disabled)));
     await shot(page,dir,'setup',true);
+    await page.click('Сразу открыть билет');
     await page.click('Начать проверочную');
     await visible(page,'Вызвать первого ученика');
     const url=await page.eval(()=>location.href);
