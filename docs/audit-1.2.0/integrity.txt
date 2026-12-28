@@ -1,0 +1,4 @@
+PASS 14 JSON из data совпали с ee69942
+PASS dist 54 файлов, в кэше 52 путей. Поставочные файлы совпадают, нет имён из фикстур, строкового восьмизначного PIN в коде приложения и HTML.
+const RELEASE = "e33d6fd08c9b7a32da96";
+10a8c1efc704efc89d2d213bed6e523d2a983282659707a09b1ff5e98853f572  data/Oralis_Kapitanskaya_Dochka_FINAL_v2_pilot.json
