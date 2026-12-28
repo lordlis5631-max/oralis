@@ -165,6 +165,9 @@ kbd {padding:2px 6px;border:1px solid var(--border);border-radius:5px;background
 @media(max-width:380px) {.lesson-choices .row {gap:5px}.plan-quantity {gap:3px;font-size:.85rem}.plan-quantity input {width:3.8em}}
 .setup-review .metric strong {font-size:1.3rem}
 .setup-metrics>p,.plan-caption {grid-column:1/-1}
+.resume-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px 32px;padding:12px 6px 12px 0}
+.resume-item:only-child {padding-block:6px}
+@media(max-width:700px) {.resume-item {grid-template-columns:minmax(0,1fr);padding-inline:6px}}
 .quick-start {display:grid;gap:6px;background:var(--accent-soft);padding:12px 16px;border-radius:var(--radius-card)}
 .quick-start .row {justify-content:space-between}
 .lesson-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;font-size:.9375rem}

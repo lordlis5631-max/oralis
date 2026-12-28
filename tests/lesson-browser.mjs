@@ -122,12 +122,25 @@ async function dashboard(chrome,base,dir) {
   await until(async()=> (await state(p)).segments[0].spent>=15000,'контрольная точка на вызове');
   await p.key('2','Digit2');await p.key('к','KeyR');
   eq((await state(p)).attempts.length,0);
+  eq(await p.eval(()=>[...document.querySelectorAll('.call-screen .shortcut')].map(b=>
+    [b.querySelector('kbd').textContent,b.getAttribute('aria-label'),b.disabled])),
+    [['Enter','Открыть билет',false],['A','Отсутствует',false],['S','Отложить',false],['D','Не сегодня',false],['Backspace','Вернуть предыдущего',true]]);
+  await p.key('Backspace');await p.key('d','KeyD',2);
+  eq((await state(p)).queue,ids);
   await shot('call-1366');
   await p.size(1024,768);
   await shot('call-1024');
   await p.key('ф','KeyA');await until(async()=>(await state(p)).candidateId===ids[1],'A');
   await p.key('s','KeyS');await p.key('ы','KeyS');
   await until(async()=>(await state(p)).candidateId===ids[2],'S');
+  await p.key('в','KeyD');await until(async()=>(await state(p)).candidateId===ids[3],'D');
+  await p.key('Backspace','Backspace',0,true);
+  eq((await state(p)).attendance[ids[2]],'today');
+  await shot('shortcuts');
+  await p.size(360,640,true);assert.ok(await fit(p));await shot('shortcuts-mobile');
+  await p.size(1024,768);
+  await p.key('Backspace');await until(async()=>(await state(p)).candidateId===ids[2],'Backspace');
+  eq((await state(p)).queue,[...ids.slice(2),ids[1]]);
   await p.key('т','KeyN');await until(async()=>(await state(p)).candidateId===ids[3],'N');
   s=await call(p);
   eq([s.queue.at(-1),s.attempts.length,s.attendance[ids[0]],s.attendance[ids[2]]],[ids[1],0,'absent','today']);
@@ -152,7 +165,7 @@ async function dashboard(chrome,base,dir) {
   await p.key('Enter');await p.click('Повторить сохранение');await visible(p,'.ticket-number');
   eq((await state(p)).currentAttemptId,await p.eval(()=>window.failedSession.currentAttemptId));
   await p.key('Enter');await p.key('Enter','Enter',0,true);await p.key('2','Digit2');
-  await p.key('a','KeyA');await p.key('n','KeyN');
+  await p.key('a','KeyA');await p.key('n','KeyN');await p.key('d','KeyD');await p.key('Backspace');
   s=await state(p);eq([s.attempts.length,s.results.length,s.currentStudentId],[1,0,roster.students[0].id]);
   await shot('ticket-1024');
   await p.size(1366,768);await shot('ticket-1366');
@@ -172,7 +185,23 @@ async function dashboard(chrome,base,dir) {
   await p.click('Продолжить');await p.click('5 учеников');await p.value('#plan-target',1);await p.click('Начать отрезок');
   await call(p);await mark(p,true);
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
-  await p.goto(url);await p.click('Новый отрезок');await p.click('5 учеников');await p.click('Начать отрезок');
+  await p.goto(base+'assessment.html');await text(p,'Продолжить проверочную');
+  for (const [w,h] of [[1366,768],[1024,768],[360,640]]) {
+    await p.size(w,h,w<500);
+    assert.ok(await fit(p));
+    assert.ok(await p.eval(()=>{
+      const row=document.querySelector('.resume-item');
+      const info=row.firstElementChild.getBoundingClientRect(),action=row.querySelector('a').getBoundingClientRect();
+      return innerWidth<=700 ? action.top-info.bottom>=16&&action.width===info.width :
+        action.left-info.right>=32&&row.getBoundingClientRect().right-action.right<=8&&
+        Math.abs(action.top+action.height/2-info.top-info.height/2)<1;
+    }),'размещение кнопки продолжения '+w);
+    if(w!==1024) await shot('resume-'+w);
+  }
+  await p.size(1366,768);
+  await p.click('Продолжить проверочную');await text(p,'Новый отрезок');
+  eq(await p.eval(()=>location.href),url);
+  await p.click('Новый отрезок');await p.click('5 учеников');await p.click('Начать отрезок');
   for(let i=0;i<5;i++){await call(p);await mark(p,i===4);}
   s=await state(p);eq([s.results.filter(r=>!r.supersededAt).length,countSegment(s),new Set(s.usedTicketIds).size],[11,5,14]);
   await p.click('Завершить проверочную');
@@ -180,6 +209,7 @@ async function dashboard(chrome,base,dir) {
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
   await text(p,'За этот урок 5 из 5 · За всю проверочную 11 из 22');
   await text(p,'Не опрошен');await shot('results',true);
+  console.log('PASS A/S/D, Backspace, N, кнопки на 360 и 1024, продолжение той же проверочной на 360/1024/1366');
   console.log('PASS T01–T07 T09 T11 T16 T17: офлайн 8Г, русская и английская раскладки, сбои Enter и отметки, блокировка второй вкладки, 11 учеников, 14 уникальных выдач');
   await p.eval(async()=>{
     const {openStorage,getOne,saveClass}=await import('./js/storage.js');
@@ -266,12 +296,14 @@ async function boundaries(chrome,base,dir) {
   eq((await state(p)).candidateId,s.candidateId);
   eq((await state(p)).attempts,[]);
   await p.click('Продолжить');await p.click('7 мин');await p.value('#plan-minutes',5);await p.click('Начать отрезок');await call(p);
-  await p.eval(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Отложить').focus());
+  await p.eval(()=>document.querySelector('button[aria-keyshortcuts="S"]').focus());
   await p.key('Enter');await until(async()=>(await state(p)).candidateId!==s.candidateId,'Enter по кнопке');
   await wait(440);await p.click('Отложить');await text(p,'Все вызовы отложены');
   await p.click('Вернуться к отложенным');await call(p);
   await p.click('Не сегодня');await until(async()=>(await state(p)).queue.length===1,'остался один');
   await wait(440);await p.key('n','KeyN');await text(p,'Нет доступных вызовов');
+  await p.key('Backspace');eq((await call(p)).queue.length,1);
+  await p.key('d','KeyD');await text(p,'Нет доступных вызовов');
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
   eq((await state(p)).attempts.length,0);
   await p.goto(url);await p.click('Новый отрезок');

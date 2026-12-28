@@ -176,6 +176,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
   }
   function changeView(next,command) {
     view=s.state==='completed'||s.state==='cancelled'?'done':next;
+    if (command.type==='undoSkip') lastMove='';
     if (s.state==='active'||command.type==='undo') {
       preventGradeUntil=performance.now()+debounce;
     }
@@ -314,6 +315,8 @@ export async function assessmentPage(root,db,initial,bank,security) {
     const calling=s.state==='calling';
     const code=event.code||event.key;
     const enter=code==='Enter'||code==='NumpadEnter';
+    const backspace=code==='Backspace'&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
+    if (backspace) event.preventDefault();
     if (event.repeat||held.has(code)||queued||(running&&runningType!=='checkpoint')) {
       if (enter||code==='Space') event.preventDefault();
       return;
@@ -333,7 +336,11 @@ export async function assessmentPage(root,db,initial,bank,security) {
     else if (event.ctrlKey||event.metaKey||event.altKey) return;
     else if (calling&&enter) command=()=>act({type:'open'});
     else if (calling&&code==='KeyA') command=()=>move('absent');
-    else if (calling&&code==='KeyN') command=()=>move('today');
+    else if (calling&&(code==='KeyD'||code==='KeyN')) command=()=>move('today');
+    else if (backspace&&s.lastSkip) {
+      const undo=root.querySelector('button[aria-keyshortcuts="Backspace"]:enabled');
+      if (undo) command=()=>undo.click();
+    }
     else if (digit&&projected) command=()=>mark(+digit[1]);
     else if (code==='KeyR'&&projected) command=()=>replace();
     else if (code==='KeyS'&&live) command=()=>move('postpone');

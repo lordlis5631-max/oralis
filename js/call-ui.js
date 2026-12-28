@@ -4,15 +4,23 @@ import {studentLabels} from './student-names.js';
 import {planControls} from './plan-ui.js';
 import {planError} from './lesson.js';
 
+function shortcut(key,label,action,kind='',props={}) {
+  return btn([h('kbd',{'aria-hidden':'true'},key),label],action,'shortcut '+kind,
+    {'aria-label':label,'aria-keyshortcuts':key,...props});
+}
+const undoButton=(s,act)=>shortcut('Backspace','Вернуть предыдущего',()=>act({type:'undoSkip'}),'quiet',{disabled:!s.lastSkip});
+
 export function callScreen(s,{act,move,budget,fullscreen,lock}) {
   const name=studentLabels(s.classSnapshot.students,s.settings.nameMode).get(s.candidateId);
   return h('main',{id:'main',class:'neutral call-screen'},h('section',{class:'neutral-content'},
     h('p',{class:'context'},s.classSnapshot.name+' · '+s.title),
     h('h1',{tabindex:'-1'},name),
-    btn('Открыть билет',()=>act({type:'open'}),'primary open-ticket'),
-    row(btn('Отложить',()=>move('postpone')),btn('Отсутствует',()=>move('absent')),btn('Не сегодня',()=>move('today'))),
-    h('p',{class:'muted small'},'Enter — открыть · S — отложить · A — отсутствует · N — не сегодня'),
-    s.lastSkip&&btn('Вернуть предыдущего',()=>act({type:'undoSkip'}),'quiet'),budget,
+    shortcut('Enter','Открыть билет',()=>act({type:'open'}),'primary open-ticket'),
+    h('div',{class:'call-actions'},
+      shortcut('A','Отсутствует',()=>move('absent')),
+      shortcut('S','Отложить',()=>move('postpone')),
+      shortcut('D','Не сегодня',()=>move('today'),'',{'aria-keyshortcuts':'D N',title:'Не сегодня — D или N'})),
+    undoButton(s,act),budget,
     row(btn('Управление',()=>act({type:'pause',reason:'Меню учителя'},'gate'),'quiet'),
       btn('Скрыть экран',()=>act({type:'pause',reason:'Скрытие экрана'},'blank'),'quiet'),
       btn('Полный экран',fullscreen,'quiet'),lock)));
@@ -57,6 +65,6 @@ export function stopScreen(s,bank,{act,confirmClose,menuGate,lock}) {
     s.stop==='round'&&btn('Вернуться к отложенным',()=>act({type:'round'})),
     canExtend&&btn(s.state==='unfinished'?'Новый отрезок':'Продолжить',()=>newLesson(s,bank,act)),
     btn('Завершить проверочную',()=>confirmClose('completed','Завершить проверочную')),
-    s.lastSkip&&s.state!=='unfinished'&&btn('Вернуть предыдущего',()=>act({type:'undoSkip'}),'quiet'),
+    s.lastSkip&&s.state!=='unfinished'&&undoButton(s,act),
     btn('Управление',menuGate,'quiet'),lock);
 }

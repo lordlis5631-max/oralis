@@ -123,7 +123,7 @@ export async function browser(profile) {
           await call('Emulation.setDeviceMetricsOverride',{width,height,mobile,deviceScaleFactor:1,screenWidth:width,screenHeight:height});
         },
         async key(key,code=key,modifiers=0,repeat=false) {
-          const keycodes={Tab:9,Escape:27,Enter:13,Space:32};
+          const keycodes={Backspace:8,Tab:9,Escape:27,Enter:13,Space:32};
           const windowsVirtualKeyCode=keycodes[code]??(/^(Digit|Numpad)[0-9]$/.test(code)?
             (code.startsWith('Numpad')?96:48)+Number(code.at(-1)):code.startsWith('Key')?code.charCodeAt(3):0);
           const data={key,code,modifiers,windowsVirtualKeyCode};
@@ -132,7 +132,7 @@ export async function browser(profile) {
         },
         async click(label) {
           await evaluate((label)=>{
-            const button=[...document.querySelectorAll('button,a')].find((item)=>item.textContent.trim()===label&&
+            const button=[...document.querySelectorAll('button,a')].find((item)=>(item.textContent.trim()===label||item.getAttribute('aria-label')===label)&&
               item.getClientRects().length&&!item.disabled);
             if(!button)throw new Error('Действие недоступно: '+label);
             button.focus();

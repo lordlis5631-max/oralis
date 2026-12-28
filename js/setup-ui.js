@@ -10,7 +10,8 @@ import {localGet,localSet,saveSession} from './storage.js';
 import {finalBankId} from './final-bank.js';
 
 export function keyboardHelp() {
-  const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['N','Не сегодня'],['2–5','Поставить отметку'],['R','Заменить билет'],['S','Отложить ответ'],['Пробел','Пауза / продолжить'],
+  const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['S','Отложить вызов или ответ'],
+    ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до выдачи билета'],['2–5','Поставить отметку'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
     ['Ctrl+Z','Отменить оценивание'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
   return h('details',{},h('summary',{},'Клавиши управления'),
     h('div',{class:'grid'},keys.map(([key,text])=>h('p',{},h('kbd',{},key),' ',text))));
@@ -93,7 +94,7 @@ export function setupPage(db,data,banks,loadError) {
       present=new Set(students.map((p)=>p.id));
       const saved=unfinished.filter((session)=>session.classId===roster?.id);
       continuation.replaceChildren(...(saved.length?[card(h('h2',{},'Незавершённые проверочные'),
-        h('div',{class:'list'},saved.map((session)=>row(h('div',{},h('strong',{},session.title),
+        h('div',{class:'list'},saved.map((session)=>h('article',{class:'resume-item'},h('div',{},h('strong',{},session.title),
           muted(formatDate(session.date)+' · На проекторе — '+projectorMode(session)),
           muted(deliveryText(session)+' · '+lessonProgress(session))),
           resumeLink(session,'Продолжить проверочную')))))]:[]));

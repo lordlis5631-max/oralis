@@ -92,6 +92,18 @@ ol.task-text {padding-left:1.35em}
 .call-screen .neutral-content {width:min(100%,860px);max-width:none;min-width:0;gap:20px}
 .call-screen h1 {font:700 clamp(2.5rem,7vw,5.75rem)/1.12 var(--font-projector);letter-spacing:-.035em}
 .call-screen .open-ticket {font-size:1.2rem;padding:12px 36px;margin-block:6px 12px}
+.call-actions {display:grid;width:min(100%,568px);grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.neutral .shortcut {gap:10px}
+.neutral .shortcut kbd {font:600 .875rem/1.4 var(--font-ui);min-width:26px;border-color:var(--border);color:var(--text-secondary)}
+.neutral .shortcut.primary kbd {background:#ffffff20;border-color:#ffffff70;color:inherit}
+.neutral .shortcut.quiet:disabled {background:transparent;color:var(--text-secondary)}
+.neutral .shortcut.quiet:enabled kbd {background:var(--surface);color:inherit}
+@media(max-width:590px) {
+  .call-actions {gap:6px}
+  .call-actions .shortcut {flex-direction:column;gap:4px;font-size:.875rem;padding:8px 2px}
+  .call-screen .open-ticket {padding-inline:18px}
+}
+@media(max-width:345px) {.call-actions {grid-template-columns:1fr}.call-actions .shortcut {flex-direction:row;gap:8px}}
 .lesson-clock {font-weight:600;color:var(--accent-hover)}
 .controls .lesson-clock {margin-right:auto;font-size:.9375rem}
 .neutral-content {min-width:0}
