@@ -4,6 +4,28 @@ import {studentHistory,studentSummary} from './student-history.js';
 
 const score=new Intl.NumberFormat('ru',{maximumFractionDigits:2});
 const when=d=>d?formatDate(d):'Дата неизвестна';
+const relative=new Intl.RelativeTimeFormat('ru',{numeric:'auto'});
+const trends={up:'Рост',down:'Снижение',steady:'Стабильно',few:'Мало данных',mixed:'Колебания'};
+
+function topicLine({name,count,mean,recent,lastDay,age,trend,review}) {
+  const label=trends[trend]+(trend==='mixed'?' '+Math.min(...recent)+'–'+Math.max(...recent):'');
+  const date=age===null?when(lastDay):relative.format(-age,'day');
+  return h('div',{class:'student-topic-line numeric'},
+    h('div',{},name,
+      h('div',{class:'student-trend small muted'},
+        h('span',{'data-trend':trend},label),
+        h('time',{datetime:lastDay||null,title:'Последний ответ · '+when(lastDay)},date),
+        review&&h('span',{class:'student-review'},'Проверить ещё раз'))),
+    h('span',{},String(count)),h('strong',{},score.format(mean)),
+    h('div',{class:'student-scores','aria-label':'От старой к новой'},recent.map(n=>h('span',{},n))));
+}
+
+function guide() {
+  return h('details',{class:'student-guide small muted'},h('summary',{},'Как читать динамику'),
+    h('p',{},'Средний балл учитывает все оценки за выбранный период. Динамика учитывает от трёх до пяти последних оценок. Самая новая стоит справа.'),
+    h('p',{},'Если оценки менялись в одну сторону, вы увидите «Рост» или «Снижение». Если они одинаковы — «Стабильно». Если росли и снижались — «Колебания» и диапазон оценок.'),
+    h('p',{},'«Проверить ещё раз» появится, если две последние оценки не выше тройки или последняя упала на два балла и более. Для прошлого периода вместо давности показана дата ответа. Подсказок о повторении за этот период нет.'));
+}
 
 export function studentButton(db,classId,className,student,name=student.fullName) {
   const identity=className+' · № '+student.number;
@@ -74,9 +96,7 @@ function profile(rows) {
     const breakdown=total?h('section',{class:'student-topics'},
       h('div',{class:'student-topic-line muted small'},h('h3',{},'По темам'),h('span',{},'Оценок'),
         h('span',{},'Средняя'),h('span',{title:'До пяти оценок, от старой к новой'},'Последние →')),
-      topics.map(g=>h('div',{class:'student-topic-line numeric'},h('span',{},g.name),h('span',{},String(g.count)),
-        h('strong',{},score.format(g.mean)),h('div',{class:'student-scores','aria-label':'От старой к новой'},
-          g.recent.map(n=>h('span',{},n)))))):null;
+      topics.map(topicLine),guide()):null;
     const events=other.length?h('details',{class:'student-other'},h('summary',{},'Без оценки · '+other.length),timeline(other)):null;
     output.replaceChildren(...[overview,breakdown,total?h('section',{},h('h3',{},'Ответы'),timeline(answers)):null,events].filter(Boolean));
   }

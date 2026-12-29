@@ -76,6 +76,8 @@ export async function studentBrowser(chrome,base,dir){
     await start(person(1));
     eq(await grades(),['4','5','4','5','5','4','4','3']);
     eq(await count(p,'.student-topic-line'),4);
+    eq(await text(p,'[data-trend=mixed]'),'Колебания 3–5');
+    eq(await count(p,'[data-trend=few]'),2);
     eq(await text(p,'.student-overview>div:last-child strong'),'4 из 8');
     eq(await text(p,'.student-overview>div:first-child strong'),'4,25');
     assert.match(await text(p),/Сверить · 3 → 5/);
@@ -111,11 +113,13 @@ export async function studentBrowser(chrome,base,dir){
     await p.value('#student-from','2026-09-04');
     await p.value('#student-to','2026-09-05');
     eq(await grades(),['5','5']);
+    eq(await text(p,'[data-trend]'),'Мало данных');
     await click(p,'.student-other summary');
     await p.eval(()=>document.activeElement.blur());
     await p.screenshot(join(dir,'72-student-filter.png'));
     await p.value('#student-to','2026-08-01');
     eq(await count(p,answer),0);assert.match(await text(p),/Проверьте начало/);
+    eq(await count(p,'.student-trend'),0);
     await p.value('#student-from','2026-07-01');
     assert.match(await text(p),/записей нет/);
     await click(p,'.student-filter-status button');
@@ -158,4 +162,104 @@ export async function studentBrowser(chrome,base,dir){
     eq(p.issues,[]);
     console.log('PASS P08: полная и компактная ведомости, переход к работе, отсутствие записи при просмотре, удаление результата, переименование и архив');
   }finally{await p.close();}
+  await analyticsBrowser(chrome,base,dir);
+}
+
+async function analyticsBrowser(chrome,base,dir){
+  const p=await chrome.tab(await chrome.context());
+  const open=async tab=>{
+    await tab.goto(base+'classes.html');
+    await click(tab,'.student-name');
+    await until(()=>tab.eval(()=>!!document.querySelector('[data-trend]')),'динамика');
+  };
+  const snapshot=tab=>tab.eval(()=>[...document.querySelectorAll('.student-trend')].map(row=>[
+    row.firstChild.textContent,row.querySelector('time').textContent,!!row.querySelector('.student-review')
+  ]));
+  let other;
+  try {
+    await p.goto(base);
+    await until(()=>p.eval(()=>!!navigator.serviceWorker.controller),'установка SW');
+    const yesterday=await p.eval(async()=>{
+      const {openStorage,getOne,saveClass,saveSession}=await import('./js/storage.js');
+      const {createSession,transition}=await import('./js/session.js');
+      const {loadBanks}=await import('./js/bank.js');
+      const {responseDate}=await import('./js/rotation.js');
+      const db=await openStorage(),banks=await loadBanks(),rng=()=>.999;
+      const c=await getOne(db,'classes','class-0');
+      const students=['Примерова Алёна','Тест Второй'].map((fullName,n)=>({fullName,id:'t'+n,active:true,displayName:''}));
+      const roster=await saveClass(db,{...c,students},c.revision);
+      const now=new Date();
+      const time=ago=>+new Date(now.getFullYear(),now.getMonth(),now.getDate()-ago,0,0,1);
+      for(const [id,ago,grades] of [
+        ['ru-8-oge-9',0,[2,3,4,4,5]],['ru-8-oge-2',1,[5,4,3,3]],
+        ['ru-7-participle',7,[4,4,4]],['lit-8-kapitanskaya-dochka-viii-ix',21,[4,5,3]]
+      ]){
+        const bank=banks.find(b=>b.id===id);
+        for(const [i,grade] of grades.entries()){
+          const at=time(ago+7*(grades.length-i-1));
+          let s=createSession(roster,bank,{date:responseDate(at),title:bank.topics[0],topics:bank.topics,
+            present:students.map(x=>x.id),settings:{reading:bank.reading,answer:bank.answer,nameMode:'number'}},rng,at);
+          for(const type of ['begin','open','grade','completed'])
+            s=transition(s,{type,grade},bank,{now:s.updatedAt+1000,elapsed:300,rng});
+          await saveSession(db,s,undefined,bank);
+        }
+      }
+      db.close();
+      return responseDate(time(1));
+    });
+    const before=await state(p);
+    await p.size(1366,768);
+    await open(p);
+    const expected=[['Рост','сегодня',false],['Снижение','вчера',true],['Стабильно','7 дней назад',false],['Колебания 3–5','21 день назад',true]];
+    eq(await snapshot(p),expected);
+    for(const w of [1366,1024,800,640,621,620,480,390,360,320]){
+      await p.size(w,w<500?844:768,w<500);
+      await p.eval(()=>document.querySelector('dialog').scrollTop=0);
+      eq(await p.eval(()=>[...document.querySelectorAll('dialog,.student-topics,.student-topic-line,.student-trend,.student-scores,.student-guide')]
+        .filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className)),[],String(w));
+      if([1366,640,360,320].includes(w))await p.screenshot(join(dir,'73-trends-'+w+'.png'));
+    }
+    await p.eval(()=>document.querySelector('.student-guide summary').focus());
+    const enter={key:'Enter',code:'Enter',windowsVirtualKeyCode:13};
+    await p.call('Input.dispatchKeyEvent',{type:'keyDown',...enter,text:'\r'});
+    await p.call('Input.dispatchKeyEvent',{type:'keyUp',...enter});
+    eq(await count(p,'.student-guide[open]'),1);
+    eq(await p.eval(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth),true);
+    await p.size(1366,768);
+    await p.eval(()=>document.querySelector('.student-guide').scrollIntoView({block:'center'}));
+    await p.screenshot(join(dir,'73-guide.png'));
+    await p.value('#student-to',yesterday);
+    eq(await count(p,'.student-review'),0);
+    eq(await count(p,'[data-trend]'),4);
+    eq(await text(p,'[data-trend=down]+time'),yesterday.split('-').reverse().join('.'));
+    await p.value('#student-topic','ru-8-oge-9');
+    eq(await p.eval(()=>[...document.querySelectorAll('.student-scores span')].map(n=>+n.textContent)),[2,3,4,4]);
+    await click(p,'.student-filter-status button');
+    eq(await snapshot(p),expected);
+    eq(await state(p),before);
+    console.log('PASS M06 M07: четыре серии, давность, оба повода проверить снова, даты и сброс, клавиатура и ширины 320–1366 px');
+
+    const copy=await p.eval(async()=>{
+      const {openStorage,readAll}=await import('./js/storage.js');
+      const {backup}=await import('./js/results.js');
+      const db=await openStorage(),data=await readAll(db);db.close();
+      return JSON.stringify(await backup(data));
+    });
+    other=await chrome.tab(await chrome.context());
+    await other.goto(base);
+    await until(()=>other.eval(()=>!!navigator.serviceWorker.controller),'второй профиль');
+    await other.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await other.eval(async raw=>{
+      const {openStorage,readAll,importStorage}=await import('./js/storage.js');
+      const {parseBackup}=await import('./js/results.js');
+      const db=await openStorage(),prior=await readAll(db);
+      if(prior.sessions.length||prior.classes.some(c=>c.students.length))throw Error('Нужен пустой профиль');
+      await importStorage(db,await parseBackup(raw),'restore',prior);
+      db.close();
+    },copy);
+    await open(other);
+    eq(await snapshot(other),expected);eq(await state(other),before);
+    eq([...p.issues,...other.issues],[]);
+    console.log('PASS M08: JSON v5, 15 работ, классы и аналитика совпали после восстановления в отдельном профиле без сети');
+  }finally{await p.close();await other?.close();}
 }

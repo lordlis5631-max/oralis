@@ -141,6 +141,10 @@ await isolated(async(chrome,base)=>{
   assert.equal(await p.eval(()=>document.querySelectorAll('.student-answer').length),size);
   assert.equal(await p.eval(()=>document.querySelector('.student-overview strong').textContent),'4');
   assert.deepEqual(p.issues,[]);
+  assert.equal(await p.eval(()=>document.querySelector('[data-trend]').textContent),'Стабильно');
+  assert.equal(await p.eval(()=>document.querySelectorAll('.student-scores span').length),5);
+  assert.equal(await p.eval(()=>document.querySelectorAll('.student-review').length),0);
+  console.log('PASS M10: 1500 оценок, стабильная серия из пяти четвёрок без подсказки');
   console.log('PASS P10: индивидуальная история из 1500 оценок, все '+size+' ответов совпали с независимым подсчётом, показ порциями офлайн');
   await p.close();
 });
