@@ -201,3 +201,28 @@ test('Q08: пустая и переполненная очередь, повре
   eq(full.version,4);eq((await parseBackup(JSON.stringify(full))).classes[0].distribution,distribution);
   await assert.rejects(parseBackup(JSON.stringify({...full,classes:[{...roster,distribution:{}}]})));
 });
+
+test('Q12: «Не сегодня» после долгого отсутствия, тёзки, сохранённый кандидат и граница уроков',()=>{
+  const sessions=[];
+  for (let t=0;t<12;t++) sessions.push(run({present:ids.slice(1,31),sessions,now:start+day*t}));
+  const before=history(sessions);
+  assert.ok(!before.counts.has('s0')&&before.counts.get('s30').total===2);
+  const unheld=make({sessions,now:start+12*day});
+  eq(unheld.queue[0],'s0');
+  const firstDay=run({notToday:['s0'],sessions,now:start+12*day});
+  sessions.push(firstDay);
+  assert.ok(!history(sessions).recent.ids.has('s0'));
+  eq(make({sessions,now:start+13*day}).queue[0],'s0');
+  const initial=act(make({present:['s0','s1'],settings:{target:2}}),'begin');
+  const saved=act(mark(initial),'unfinished');
+  const next=act(saved,'extend',{target:1},day);
+  eq(next.candidateId,'s1');
+  const absent=act(next,'skip',{reason:'absent'});
+  eq([...history([absent]).recent.ids],['s0']);
+  const held=act(next,'skip',{reason:'today'});
+  eq([...history([held],oge,'2027-01-12').recent.ids],['s1']);
+  eq(history([held]).counts.size,1);
+  const undo=act(act(initial,'skip',{reason:'today'}),'undoSkip');
+  const corrected=act(undo,'skip',{reason:'absent'});
+  eq([...history([corrected]).recent.ids],['s1']);
+});

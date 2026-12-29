@@ -17,25 +17,27 @@ export function validDistribution(value) {
 // Последний фактически проведённый отрезок. Поздняя правка ведомости,
 // открытие меню и продление без вызовов не делают работу последней.
 function lastCalls(session,from,until,attempts) {
-  let current=null,latest=null,pending=null;
-  function include(id,at) {
+  const undone=new Set(session.events.filter(e=>e.type==='skip_undone').map(e=>e.skipId));
+  let part=0,latest=null,pending=null;
+  function include(id,at,segment=part) {
     if (at<from||at>until) return;
-    if (!current) current={ids:new Set(),at};
-    current.ids.add(id);
-    current.at=Math.max(current.at,at);
-    latest=current;
+    if (latest?.segment!==segment) latest={ids:new Set(),at,segment};
+    latest.ids.add(id);
+    latest.at=Math.max(latest.at,at);
   }
   function flush() {
-    if (pending) include(pending.studentId,pending.timestamp);
+    if (pending) include(pending.studentId,pending.timestamp,pending.part);
     pending=null;
   }
   for (const e of session.events) {
     switch (e.type) {
-      case 'segment': flush();current=null;break;
-      case 'call': flush();pending=e;break;
+      // Продление с тем же кандидатом не создаёт второго события call.
+      // Ждём исхода, чтобы A не давало паузу, а S/D относились к нужному уроку.
+      case 'segment': part++;break;
+      case 'call': flush();pending={...e,part};break;
       case 'skip':
-        if (e.reason==='absent') pending=null;
-        else flush();
+        pending=null;
+        if (e.reason!=='absent'&&!undone.has(e.id)) include(e.studentId,e.timestamp);
         break;
       case 'skip_undone': pending=null;break;
       case 'issue': {
