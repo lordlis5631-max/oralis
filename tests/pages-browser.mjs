@@ -197,12 +197,16 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
         {id:'audit13-2',fullName:'Фикстуров Второй',displayName:'Второй',active:true},
         ...(rotation?[3,4].map(n=>({id:'audit13-'+n,fullName:'Ученик '+n,displayName:'',active:true})):[])
       ]},current.revision);
+      // Шаги фикстуры прибавляют миллисекунды. Оставляем их в прошлом,
+      // чтобы при быстром обновлении последний ответ не оказался в будущем.
+      let recorded=Date.now()-60000;
       async function save(title,commands,balanced=false) {
+        recorded+=10000;
         const present=classRecord.students.slice(0,balanced?4:2).map(s=>s.id);
         let session=createSession(classRecord,bank,{title,date:'2026-12-07',present,
           ...(balanced?{notToday:['audit13-3'],history:{sessions:[],banks:[bank]}}:{}),
           topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number',
-            ...(balanced?{distribution:{mode:'balanced',since:'2024-01-01'}}:{})}},()=>.999);
+            ...(balanced?{distribution:{mode:'balanced',since:'2024-01-01'}}:{})}},()=>.999,rotation?recorded:undefined);
         for (const command of commands) {
           if(command.type==='grade'&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
           session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
@@ -495,6 +499,32 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.equal(restored.version,5);
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после '+previous.version);
+    }
+    if (previous.version==='1.3.1') {
+      await next.click('Управление');
+      await next.click('Меню учителя');
+      await contains(next,'Открыть меню учителя');
+      await next.click('Открыть меню учителя');
+      await next.click('Сохранить и закончить урок');
+      await contains(next,'Проверочная сохранена');
+      await next.goto(base+'assessment.html',true,false);
+      await next.click('Повторить настройки');
+      assert.equal(await next.eval(()=>document.querySelector('[data-coverage=bank] strong').textContent),'3 из 4');
+      await next.eval(()=>document.querySelector('[data-coverage=bank]').click());
+      await next.value('.coverage-panel select','class');
+      const snapshot=await next.eval(()=>[...document.querySelectorAll('[data-coverage-id]')].map(row=>
+        [row.dataset.coverageId,row.cells[1].textContent,row.cells[2].textContent!=='—',row.cells[3].textContent!=='—']).sort());
+      assert.deepEqual(snapshot,[['audit13-1','1',true,true],['audit13-2','0',true,false],
+        ['audit13-3','0',false,false],['audit13-4','0',false,false]]);
+      await next.eval(()=>document.querySelector('.rotation').scrollIntoView({block:'center'}));
+      await screenshot(next,'69-upgrade');
+      await next.goto(base+'history.html',true,false);
+      await next.value('#history-class','class-0');
+      await next.value('#history-subject','Литература');
+      await next.value('#history-from','2026-12-07');
+      await next.value('#history-to','2026-12-07');
+      assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
+      console.log('PASS R09: новые фильтры и сводка после перехода с 1.3.1 офлайн, активный ответ отличён от завершённого');
     }
     assert.deepEqual(next.issues,[]);
   } finally {
