@@ -1,3 +1,5 @@
+import {responseDate} from './rotation.js';
+export {responseDate};
 import {attendanceCounts,segment,countSegment,deliveryText,skipTypes} from './lesson.js';
 import {causes,currentResult,isLive,recoverableGrade} from './session.js';
 import {sortNames} from './roster.js';
@@ -53,14 +55,6 @@ function callPositions(session) {
   }
   return positions;
 }
-// Дата относится к исходному ответу, даже если его исправили позже.
-// Используем местный календарный день, как в форме начала проверочной.
-export function responseDate(ms) {
-  if (!Number.isFinite(ms)||ms<=0) return '';
-  const d=new Date(ms);
-  if (!Number.isFinite(d.getTime())) return '';
-  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-}
 export function rowsFor(s,bank,order='name',query='',period='all') {
   const students=numberStudents(s.classSnapshot.students);
   const names=studentLabels(students,'full',{includeShortMatches:true});
@@ -99,7 +93,10 @@ function bankExportFields(s,bank) {
 export function lessonFields(s,m=calculate(s)) {
   const p=segment(s);
   const seconds=ms=>ms===null?'—':Math.round(ms/1000);
-  return [['Выдача',deliveryText(s)],['План отрезка',p?p.target??'Весь класс':'—'],
+  const distribution=s.settings.distribution;
+  return [['Выдача',deliveryText(s)],['Распределение',distribution?.mode==='balanced'?'Равномерно':'Случайно'],
+    ...(distribution?.mode==='balanced'?[['Учитывать с',distribution.since]]:[]),
+    ['Не сегодня до начала',s.events.filter(e=>e.type==='preset_today').length],['План отрезка',p?p.target??'Весь класс':'—'],
     ['Лимит, мин',p?p.minutes??'Без лимита':'—'],['Оценено за отрезок',m.fact??'—'],
     ['Активное время отрезка, с',seconds(m.activeMs)],['Секунд на оценку',seconds(m.perMark)],
     ['Вызовы до показа',m.calls],['Пропуски до показа',m.skips],['Отложить (S)',m.byAction.postpone],
@@ -160,23 +157,25 @@ export function download(data,name,type) {
   anchor.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-const backupVersion=4;
+// Прежний валидатор не знает событие предварительного пропуска.
+const needsV5=sessions=>sessions.some(s=>Array.isArray(s.events)&&s.events.some(e=>e?.type==='preset_today'));
 export async function backup(payload,format='oralis-backup') {
   const banks=combineBanks(await Promise.all(payload.banks.map((bank)=>sealBank(bank))));
   const byKey=new Map(banks.map((bank)=>[bank.key,bank]));
   const sessions=payload.sessions.map((session)=>normalizeLegacySession(session,byKey.get(session.bankKey)));
   const context=format==='oralis-session'&&sessions.length===1?
     sessionContext(sessions[0],byKey.get(sessions[0].bankKey)):undefined;
-  return {format,version:backupVersion,exportedAt:new Date().toISOString(),classes:payload.classes,sessions,banks,
+  return {format,version:needsV5(sessions)?5:4,exportedAt:new Date().toISOString(),classes:payload.classes,sessions,banks,
     ...(context?{context,summary:calculate(sessions[0])}:{})};
 }
 
 export async function parseBackup(text,knownBanks=[]) {
   const data=JSON.parse(text);
-  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,2,3,backupVersion].includes(data.version)&&
+  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,2,3,4,5].includes(data.version)&&
     typeof data.exportedAt==='string'&&Number.isFinite(Date.parse(data.exportedAt)), 'неподдерживаемая версия резервной копии');
   assertBackup(indexed(data.classes)&&data.classes.every((r)=>validRoster(r)&&typeof r.archived==='boolean'&&
     natural(r.revision)&&time(r.updatedAt))&&indexed(data.banks,'key')&&indexed(data.sessions), 'повреждены разделы или повторяются ID');
+  assertBackup(data.version===5||!needsV5(data.sessions),'для предварительных пропусков требуется формат 5');
   const legacy=data.version===1;
   const banks=await Promise.all(data.banks.map((bank)=>sealBank(bank,{allowLegacy:legacy})));
   combineBanks(knownBanks,banks);

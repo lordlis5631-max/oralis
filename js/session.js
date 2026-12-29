@@ -1,3 +1,4 @@
+import {balancedQueue,rotationHistory,validDistribution} from './rotation.js';
 import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached} from './lesson.js';
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
@@ -52,19 +53,29 @@ export function selection(bank,topics,settings,count) {
 export function createSession(roster,bank,config,rng=Math.random,now=Date.now()) {
   const students = numberStudents(roster.students).filter((s)=>s.active);
   const present = new Set(config.present);
-  const queue = shuffle(students.filter((s)=>present.has(s.id)).map((s)=>s.id),rng);
+  const preset=new Set(config.notToday??[]);
+  const available=students.filter(p=>present.has(p.id));
+  if (preset.size!==(config.notToday??[]).length||available.filter(p=>preset.has(p.id)).length!==preset.size)
+    fail('Отметку «Не сегодня» можно поставить только присутствующему ученику.');
+  const distribution=config.settings.distribution;
+  if (distribution!==undefined&&!validDistribution(distribution)) fail('Проверьте режим и дату начала учёта.');
+  const drawn=shuffle(available.filter(p=>!preset.has(p.id)).map(p=>p.id),rng);
+  const queue=distribution?.mode==='balanced'?balancedQueue(drawn,bank,
+    rotationHistory(roster.id,bank,distribution.since,config.history,now)):drawn;
   const issue = selection(bank,config.topics,config.settings,queue.length);
   if (issue) fail(issue);
   const id = uid();
+  const events=[{id:uid(),sessionId:id,timestamp:now,type:'start'}];
+  for (const studentId of preset) events.push({id:uid(),sessionId:id,timestamp:now,type:'preset_today',studentId});
   // Старые сеансы без delivery читаются как auto через delivery().
   return {
     id,revision:0,classId:roster.id,classSnapshot:{name:roster.name,students:structuredClone(students)},
     bankKey:bank.key,bankId:bank.id,bankVersion:bank.version,date:config.date,title:config.title,
     topics:[...config.topics],settings:{delivery:'call',...config.settings},state:'draft',queue,
     segments:[newSegment(config.settings,queue.length)],candidateId:null,lastSkip:null,round:[],stop:null,
-    attendance:Object.fromEntries(students.map((s)=>[s.id,present.has(s.id)?'waiting':'absent'])),
+    attendance:Object.fromEntries(students.map((s)=>[s.id,preset.has(s.id)?'today':present.has(s.id)?'waiting':'absent'])),
     currentStudentId:null,currentAttemptId:null,correction:null,blocked:false,usedTicketIds:[],
-    attempts:[],results:[],events:[{id:uid(),sessionId:id,timestamp:now,type:'start'}],
+    attempts:[],results:[],events,
     createdAt:now,updatedAt:now,endedAt:null
   };
 }

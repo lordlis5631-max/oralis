@@ -78,12 +78,12 @@ export async function saveClass(db,roster,revision) {
     return next;
   });
 }
-export async function saveSession(db,next,expected,bank,rosterRevision) {
+export async function saveSession(db,next,expected,bank,rosterRevision,history) {
   if (bank) bank=await sealBank(bank);
   const names=['sessions',...(bank?['banks']:[]),...(rosterRevision!==undefined?['classes']:[])];
   return run(db,names,true,async ({sessions,banks,classes})=>{
+    const roster=classes&&await request(classes.get(next.classId));
     if (classes) {
-      const roster=await request(classes.get(next.classId));
       if (roster?.revision!==rosterRevision) throw new Error('Список класса изменился. Откройте настройки проверочной заново.');
     }
     const saved=await request(sessions.get(next.id));
@@ -94,9 +94,18 @@ export async function saveSession(db,next,expected,bank,rosterRevision) {
     }
     if (isLive(next) && (!saved || !isLive(saved))) {
       const cursor=await request(sessions.getAll());
+      if (history&&next.settings.distribution?.mode==='balanced') {
+        const related=list=>list.filter(s=>s.classId===next.classId);
+        if (JSON.stringify(related(history))!==JSON.stringify(related(cursor)))
+          throw new Error('История изменилась в другой вкладке. Обновите страницу и проверьте очередь.');
+      }
       if (cursor.some((s)=>s.id!==next.id && isLive(s))) throw new Error('Сначала закончите или сохраните текущую проверочную.');
     }
     if (bank) await storeBank(banks,bank);
+    const prefs=next.settings.distribution;
+    if (roster&&!saved&&prefs&&(prefs.mode!==roster.distribution?.mode||prefs.since!==roster.distribution?.since)) {
+      await request(classes.put({...roster,distribution:prefs,revision:roster.revision+1,updatedAt:Date.now()}));
+    }
     await request(sessions.put(next));
     return next;
   });

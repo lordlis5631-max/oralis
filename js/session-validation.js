@@ -1,3 +1,4 @@
+import {validDistribution} from './rotation.js';
 import {segment,planError,reached,skipTypes} from './lesson.js';
 import {verifiedTiming} from './bank.js';
 import {readClock} from './timer.js';
@@ -13,7 +14,7 @@ const closed=['completed','cancelled'];
 const states=['draft','active','calling','stopped','paused','unfinished',...closed];
 const finished=['replaced','deferred','interrupted','graded_attempt','annulled_attempt'];
 const callEvents=['call','call_recovery','skip','skip_undone'];
-const pupilEvents=[...callEvents,'issue','grade','replace','defer','order','arrive','leave','undo','replacement_withdrawn','result_annulled'];
+const pupilEvents=[...callEvents,'preset_today','issue','grade','replace','defer','order','arrive','leave','undo','replacement_withdrawn','result_annulled'];
 const attemptEvents=['issue','grade','replace','defer','undo','extra','recovery','replacement_withdrawn','result_annulled'];
 const sessionEvents=['stop','segment','round','start','complete','resume','pause','exhausted','unfinished','result_purged',...closed];
 const eventTypes=new Set([...pupilEvents,...attemptEvents,...sessionEvents]);
@@ -22,7 +23,8 @@ export const indexed=(items,key='id')=>Array.isArray(items)&&items.every((item)=
 export function assertBackup(ok,detail) {if(!ok) throw new Error('Копия: '+detail+'.');}
 
 export function validRoster(roster) {
-  if (!nonempty(roster?.name)||!indexed(roster.students)) return false;
+  if (!nonempty(roster?.name)||!indexed(roster.students)||
+    (roster.distribution!==undefined&&!validDistribution(roster.distribution))) return false;
   const assigned=roster.students.filter((p)=>p.number!==undefined);
   return roster.students.every((p)=>nonempty(p.fullName)&&typeof p.displayName==='string'&&typeof p.active==='boolean')&&
     assigned.every((p)=>natural(p.number)&&p.number>0)&&keySet(assigned,'number').size===assigned.length;
@@ -161,7 +163,7 @@ function checkEvents(s,ids,byAttempt,latest) {
 function checkLesson(s,bank,ids) {
   const modern=s.segments!==undefined;
   const special=['calling','stopped'].includes(s.state);
-  const specific=[...callEvents,'stop','segment','round'];
+  const specific=[...callEvents, 'preset_today','stop','segment','round'];
   if (!modern) {
     assertBackup(!special&&s.settings.delivery===undefined&&!Object.values(s.attendance).includes('today')&&
       ['candidateId','lastSkip','round','stop'].every(key=>s[key]===undefined)&&
@@ -183,10 +185,23 @@ function checkLesson(s,bank,ids) {
   const skips=new Map(),undone=new Set();
   const positions=new Map(s.usedTicketIds.map((id,i)=>[id,i+1]));
   const limits=s.events.filter(e=>e.type==='segment');
+  const preset=new Set(),held=new Set();
   const migrated=limits[0]?.index===0;
   assertBackup(migrated?mode==='auto':first.first===0,'неверная начальная граница');
   let boundary=migrated?-1:0,issues=0,lastCall=null;
-  for(const e of s.events) {
+  for (const [index,e] of s.events.entries()) {
+    if (e.type==='preset_today') {
+      assertBackup(index===preset.size+1&&e.timestamp===s.createdAt&&ids.has(e.studentId)&&
+        !preset.has(e.studentId)&&e.attemptId===undefined&&e.resultId===undefined&&e.ticketId===undefined,
+      'некорректная предварительная отметка «Не сегодня»');
+      preset.add(e.studentId);
+      held.add(e.studentId);
+      continue;
+    }
+    if (held.has(e.studentId)) {
+      assertBackup(e.type==='arrive'&&e.prior==='today'&&e.value==='waiting','ученик не возвращён из «Не сегодня»');
+      held.delete(e.studentId);
+    }
     if (e.type==='issue') {
       const position=positions.get(e.ticketId);
       assertBackup(position>issues&&position>(s.segments[boundary]?.first??0),'нарушен порядок выдач');
@@ -220,10 +235,10 @@ function checkLesson(s,bank,ids) {
     (candidate===null||mode==='call'&&ids.has(candidate)&&candidate===s.queue[0]&&lastCall===candidate)&&
     (s.state!=='calling'||candidate!==null&&!reached(s)&&s.usedTicketIds.length<bank.tickets.length)&&
     (s.state!=='stopped'||stop!==null)&&(!special||!s.currentStudentId&&!s.blocked)&&
-    (mode==='call'||!Object.values(s.attendance).includes('today')),'несогласованная фаза вызова');
+    [...held].every(id=>s.attendance[id]==='today'),'несогласованная фаза вызова');
   for (const id of ids) if (s.attendance[id]==='today') {
     const event=s.events.findLast(e=>e.studentId===id&&['skip','arrive','skip_undone'].includes(e.type));
-    assertBackup(event?.type==='skip'&&event.reason==='today','пропуск без события');
+    assertBackup(held.has(id)||event?.type==='skip'&&event.reason==='today','пропуск без события');
   }
   if (s.lastSkip!==null) {
     const e=skips.get(s.lastSkip);
@@ -235,14 +250,14 @@ function checkLesson(s,bank,ids) {
       ['plan','time'].includes(stop)&&reached(s)===stop),'неверная остановка');
   if (closed.includes(s.state)||s.state==='draft'||s.currentAttemptId||s.blocked)
     assertBackup(candidate===null&&s.lastSkip===null&&stop===null&&!s.round.length,'лишние данные вызова');
-  if (s.state==='draft') assertBackup(s.segments.length===1&&!segment(s).spent&&!segment(s).first&&!s.events.some(e=>specific.includes(e.type)),'в черновике уже идёт отсчёт');
+  if (s.state==='draft') assertBackup(s.segments.length===1&&!segment(s).spent&&!segment(s).first&&!s.events.some(e=>e.type!=='preset_today'&&specific.includes(e.type)),'в черновике уже идёт отсчёт');
 }
 
 export function checkSession(s,bank) {
   assertBackup(bank&&s.bankVersion===bank.version&&s.bankId===bank.id&&validRoster(s.classSnapshot)&&nonempty(s.classId)&&
     nonempty(s.title)&&/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&natural(s.revision)&&states.includes(s.state)&&
     Array.isArray(s.topics)&&s.topics.length&&s.topics.every((t)=>bank.topics.includes(t))&&
-    s.settings&&verifiedTiming(s.settings.reading,s.settings.answer)&&['full','short','number'].includes(s.settings.nameMode)&&
+    s.settings&&(s.settings.distribution===undefined||validDistribution(s.settings.distribution))&&verifiedTiming(s.settings.reading,s.settings.answer)&&['full','short','number'].includes(s.settings.nameMode)&&
     time(s.createdAt)&&between(s.updatedAt,s.createdAt,Infinity)&&
     (closed.includes(s.state)?between(s.endedAt,s.createdAt,s.updatedAt):s.endedAt===null)&&typeof s.blocked==='boolean',
     'неверный сеанс или ссылка на банк');
