@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSession,transition,shuffle,removeStudentFromSession} from '../js/session.js';
-import {rotationHistory,balancedQueue,validDistribution} from '../js/rotation.js';
+import {coverageRows,rotationHistory,balancedQueue,validDistribution} from '../js/rotation.js';
 import {checkSession} from '../js/session-validation.js';
-import {backup,parseBackup,calculate,tables,resultsCsv} from '../js/results.js';
+import {filterHistory,historyClasses,backup,parseBackup,calculate,tables,resultsCsv} from '../js/results.js';
 import {bankFixture,kapitanskayaContinuation} from './literature-fixtures.mjs';
 
 const eq=assert.deepEqual;
@@ -225,4 +225,79 @@ test('Q12: «Не сегодня» после долгого отсутстви�
   const undo=act(act(initial,'skip',{reason:'today'}),'undoSkip');
   const corrected=act(undo,'skip',{reason:'absent'});
   eq([...history([corrected]).recent.ids],['s1']);
+});
+
+test('R01: история ответов и вызовов не зависит от порядка работ, правки и версии банка',()=>{
+  const a=run({bank:legacy},1);
+  const b=run({bank:book,now:start+day},1);
+  const c=run({bank:banks[4],now:start+2*day},1);
+  const changed=act(a,'correct',{studentId:'s0',grade:5,reason:'Правка'},6*day);
+  const sample=[c,changed,b,run({now:start+3*day},1),{...c,classId:'other'}];
+  const stats=history(sample,book);
+  eq(stats.counts.get('s0'),{subject:3,bank:2,total:4});
+  eq(stats.dates.bank.get('s0').answer,b.attempts[0].endedAt);
+  eq(stats.dates.subject.get('s0').answer,c.attempts[0].endedAt);
+  eq(stats.dates.subject.get('s0').call,c.events.find(e=>e.type==='issue').timestamp);
+  eq(history(sample,book,'2027-01-12').counts.get('s0').bank,1);
+  eq(history([changed],book,'2027-01-12').dates.subject.size,0);
+  eq(history([act(c,'cancelled')],book).dates.subject.size,0);
+  eq(history([run({settings:{target:null,distribution:undefined}})]).dates.subject.size,0);
+});
+
+test('R02: отсутствие, отложение, отменённый вызов, автопоказ и ответ на следующем уроке',()=>{
+  let session=act(make(),'begin');
+  for (const reason of ['absent','today','postpone']) session=act(session,'skip',{reason});
+  const calls=history([session]).dates.bank;
+  eq([...calls.keys()],['s1','s2','s3']);
+  eq(calls.get('s1').answer,0);
+  session=act(session,'undoSkip');
+  assert.ok(!history([session]).dates.bank.has('s3'));
+  let auto=act(make({settings:{delivery:'auto'}}),'begin');
+  const issued=auto.events.find(e=>e.type==='issue').timestamp;
+  auto=act(act(auto,'unfinished'),'begin',{},day);
+  auto=act(mark(auto),'unfinished');
+  eq(history([auto]).dates.bank.get('s0'),{call:issued,answer:auto.attempts[0].endedAt});
+  eq(history([auto],oge,'2027-01-12').dates.bank.get('s0'),{call:0,answer:auto.attempts[0].endedAt});
+  const tomorrow=rotationHistory(roster.id,oge,date,{sessions:[auto],banks},start+day-1);
+  eq(tomorrow.dates.bank.get('s0'),{call:issued,answer:0});
+});
+
+test('R03: при аннулировании остаётся вызов, после удаления виден прежний ответ',()=>{
+  const prev=run({},1);
+  const next=act(run({now:start+day},1),'completed');
+  const annulled=act(next,'annulResult',{studentId:'s0'});
+  const stats=history([prev,annulled]);
+  eq(stats.counts.get('s0').subject,1);
+  eq(stats.dates.subject.get('s0').answer,prev.attempts[0].endedAt);
+  assert.ok(stats.dates.subject.get('s0').call>prev.updatedAt);
+  const after=history([prev,act(annulled,'purgeResult',{studentId:'s0'})]);
+  eq(after.dates.subject.get('s0'),history([prev]).dates.subject.get('s0'));
+  eq(after.dates.subject.get('s1'),stats.dates.subject.get('s1'));
+});
+
+test('R04: охват по ID, присутствие, отсутствие, архив, порядок и неизменность очереди',()=>{
+  const students=roster.students.slice(0,6).map((s,i)=>({...s,number:i+1,active:i!==5}));
+  const session=run({},2),snapshot=structuredClone(session);
+  const stats=history([session]),present=new Set(['s1','s2','s3','s4']);
+  const pick=view=>coverageRows(students,present,stats,'subject',view).map(r=>r.student.id);
+  eq(pick('missing'),['s3','s4','s2']);
+  eq(pick('present'),['s3','s4','s1','s2']);
+  eq(pick('class'),['s3','s4','s0','s1','s2']);
+  eq(coverageRows(students,new Set(),stats,'subject','missing'),[]);
+  eq(session,snapshot);
+  eq(students.map(s=>s.number),[1,2,3,4,5,6]);
+});
+
+test('R05: история учитывает ID, старые названия и совпадения, предмет и обе границы по дате работы',()=>{
+  const entries=['a','b','a','c'].map((classId,i)=>({classId,createdAt:i+1,classSnapshot:{name:'7А'},
+    date:'2026-01-0'+(i+1),subject:i===2?'Литература':'Русский язык'}));
+  const names=historyClasses(entries,[{id:'a',name:'8А'},{id:'b',name:'7А',archived:true}]);
+  eq(new Map(names),new Map([['a','8А'],['b','7А · архив'],['c','7А · из истории']]));
+  eq(new Set(historyClasses(entries,[]).map(([,label])=>label)).size,3);
+  const choose=options=>filterHistory(entries,options,s=>s.subject);
+  eq(choose({classId:'a',subject:'Литература',from:'2026-01-03',to:'2026-01-03'}),[entries[2]]);
+  eq(choose({classId:'a',to:'2026-01-02'}),[entries[0]]);
+  eq(choose({from:'2026-01-03'}),entries.slice(2));
+  eq(choose({from:'2026-01-03',to:'2026-01-02'}),[]);
+  eq(choose({}),entries);
 });

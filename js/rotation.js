@@ -16,10 +16,11 @@ export function validDistribution(value) {
 
 // Последний фактически проведённый отрезок. Поздняя правка ведомости,
 // открытие меню и продление без вызовов не делают работу последней.
-function lastCalls(session,from,until,attempts) {
+function lastCalls(session,from,until,attempts,recordCall) {
   const undone=new Set(session.events.filter(e=>e.type==='skip_undone').map(e=>e.skipId));
   let part=0,latest=null,pending=null;
-  function include(id,at,segment=part) {
+  function include(id,at,segment=part,calledAt=at) {
+    if (calledAt>=from&&calledAt<=until) recordCall(id,calledAt);
     if (at<from||at>until) return;
     if (latest?.segment!==segment) latest={ids:new Set(),at,segment};
     latest.ids.add(id);
@@ -44,7 +45,7 @@ function lastCalls(session,from,until,attempts) {
         flush();
         const a=attempts.get(e.attemptId);
         // Учитываем и ответ, начатый до границы периода и законченный после неё.
-        include(e.studentId,a?.endedAt??e.timestamp);
+        include(e.studentId,a?.endedAt??e.timestamp,part,e.timestamp);
         break;
       }
     }
@@ -59,6 +60,7 @@ export function rotationHistory(classId,bank,since,{sessions,banks},now=Date.now
   if (!validDistribution({mode:'balanced',since})) throw new Error('Проверьте дату начала учёта.');
   if (!Number.isFinite(from)||from>now) throw new Error('Проверьте дату начала учёта.');
   const counts=new Map();
+  const dates={subject:new Map(),bank:new Map()};
   let recent=null;
   for (const s of sessions) {
     if (s.classId!==classId||s.state==='cancelled'||s.state==='draft'||s.updatedAt<from) continue;
@@ -67,7 +69,19 @@ export function rotationHistory(classId,bank,since,{sessions,banks},now=Date.now
     const previous=byKey.get(s.bankKey);
     if (!previous?.subject) continue;
     const attempts=new Map(s.attempts.map(a=>[a.id,a]));
-    const calls=lastCalls(s,from,now,attempts);
+    // Даты для сводки отделены от ранжирования. Продолжение ответа на
+    // другом уроке не сдвигает дату вызова на день выставления отметки.
+    function record(id,field,at) {
+      if (previous.subject!==bank.subject) return;
+      function latest(map) {
+        const pair=map.get(id)??{call:0,answer:0};
+        pair[field]=Math.max(pair[field],at);
+        map.set(id,pair);
+      }
+      latest(dates.subject);
+      if (previous.id===bank.id) latest(dates.bank);
+    }
+    const calls=lastCalls(s,from,now,attempts,(id,at)=>record(id,'call',at));
     if (calls&&(!recent||calls.at>recent.at||calls.at===recent.at&&s.id>recent.id)) {
       recent={...calls,id:s.id,subject:previous.subject};
     }
@@ -76,6 +90,7 @@ export function rotationHistory(classId,bank,since,{sessions,banks},now=Date.now
       const a=attempts.get(r.attemptId);
       if (!a?.endedAt||a.endedAt<from||a.endedAt>now||a.resultId!==r.id) continue;
       const n=counts.get(r.studentId)??{subject:0,bank:0,total:0};
+      record(r.studentId,'answer',a.endedAt);
       n.total++;
       if (previous.subject===bank.subject) {
         n.subject++;
@@ -84,7 +99,22 @@ export function rotationHistory(classId,bank,since,{sessions,banks},now=Date.now
       counts.set(r.studentId,n);
     }
   }
-  return {counts,recent};
+  return {counts,recent,dates};
+}
+
+// Нулевой момент означает отсутствие события в заданном периоде.
+// Сортируется новая выборка. Очередь и исходный порядок класса не меняются.
+export function coverageRows(students,present,stats,scope,view) {
+  const rows=[];
+  for (const student of students) {
+    const id=student.id;
+    if (!student.active||view!=='class'&&!present.has(id)) continue;
+    const count=stats.counts.get(id)?.[scope]??0;
+    if (view==='missing'&&count) continue;
+    const {call=0,answer=0}=stats.dates[scope].get(id)??{};
+    rows.push({student,count,call,answer});
+  }
+  return rows.sort((a,b)=>a.call-b.call||a.count-b.count||a.student.number-b.student.number);
 }
 
 // Стабильная сортировка сохраняет жребий внутри равных групп. Никаких

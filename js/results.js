@@ -9,6 +9,33 @@ import {chapterRange,sessionContext} from './bank-context.js';
 import {numberStudents,studentLabels,studentMatch} from './student-names.js';
 import {assertBackup,checkSession,indexed,natural,normalizeLegacySession,time,validRoster} from './session-validation.js';
 
+// Объединяем переименованные классы по ID. Если список удалён, в истории
+// остаётся последнее название из снимка, в том числе для одноимённых классов.
+export function historyClasses(sessions,classes) {
+  const current=new Map(classes.map(c=>[c.id,c]));
+  const latest=new Map();
+  for (const s of sessions) {
+    const prev=latest.get(s.classId);
+    if (!prev||s.createdAt>prev.createdAt) latest.set(s.classId,s);
+  }
+  const items=Array.from(latest,([id,s])=>{
+    const group=current.get(id);
+    const label=group?.name??s.classSnapshot.name;
+    return [id,label+(group?.archived?' · архив':group?'':' · из истории')];
+  }).sort(([a,x],[b,y])=>x.localeCompare(y,'ru',{numeric:true})||a.localeCompare(b));
+  const counts=new Map();
+  return items.map(([id,label],i)=>{
+    const n=(counts.get(label)??0)+1;
+    counts.set(label,n);
+    return [id,n>1||label===items[i+1]?.[1]?label+' · № '+n:label];
+  });
+}
+
+export function filterHistory(sessions,{classId,subject,from,to},subjectOf) {
+  return sessions.filter(s=>(!classId||s.classId===classId)&&(!subject||subjectOf(s)===subject)&&
+    (!from||s.date>=from)&&(!to||s.date<=to));
+}
+
 export function calculate(s) {
   const marks=s.results.filter((r)=>r.supersededAt===null);
   const statuses=Object.values(s.attendance);
