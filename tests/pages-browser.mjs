@@ -242,9 +242,13 @@ async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
   }
   await contains(page,'не был бы готов отвечать');
   await page.value(selector,oge9.key);
+  assert.equal(await page.eval(()=>document.querySelector('#ticket-lookup').value),'');
+  await page.value('#ticket-lookup','049');
   await contains(page,oge9.tickets[48].blocks[0].items[0].answer);
   assert.equal(await page.eval(()=>document.querySelectorAll('.oge2-key-card').length),0);
   await page.value(selector,legacy.key);
+  assert.equal(await page.eval(()=>document.querySelector('#ticket-lookup').value),'');
+  await page.value('#ticket-lookup','049');
   await contains(page,oldEdition?'не решился задать':'не был бы готов отвечать');
   console.log('PASS ОГЭ № 2: копия '+legacy.version+' и выбор ключей сохранены, переключение на ОГЭ № 9 и обратно работает офлайн');
 }
@@ -265,6 +269,8 @@ async function verifyOge9Upgrade(page,base,prior,oldCopy) {
   await page.value('#ticket-lookup','001');
   await contains(page,saved.tickets[0].blocks[0].items[0].answer);
   await page.value(selector,nn.key);
+  assert.equal(await page.eval(()=>document.querySelector('#ticket-lookup').value),'');
+  await page.value('#ticket-lookup','001');
   await contains(page,nn.tickets[0].blocks[0].items[0].answer);
   assert.deepEqual(page.issues,[]);
   console.log('PASS: после обновления с 1.1.4 офлайн доступны сохранённые ключи ОГЭ № 9 и новый банк Н/НН');

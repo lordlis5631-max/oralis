@@ -1,4 +1,4 @@
-import {planControls} from './plan-ui.js';
+import {planControls,paceNote} from './plan-ui.js';
 import {forecast,duration,lessonProgress,deliveryText,segment} from './lesson.js';
 import {numberStudents,studentLabels} from './student-names.js';
 import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,formatDate,today} from './ui.js';
@@ -178,7 +178,7 @@ export function setupPage(db,data,banks,loadError) {
         duration(pace.median)+' ('+pace.n+' ответов).'),
       issue?(issue!==picker.current.issue?notice(issue,loadError?'danger':'warning'):null):
         size<n*3?notice('Билетов меньше трёх на ученика. Понадобится подтверждение.'):null,
-      !issue&&timing.minutes&&Math.max(pace.base,pace.expected??0)>timing.minutes*60&&notice('По расчёту времени может не хватить. Начать можно.')
+      !issue&&paceNote(pace,timing.minutes)
     ].filter(Boolean));
   }
   async function save() {

@@ -1,4 +1,15 @@
-import {h,btn,input,row} from './ui.js';
+import {h,btn,input,row,notice,muted} from './ui.js';
+import {duration,timeMargin} from './lesson.js';
+
+export function paceNote(pace,minutes) {
+  const margin=timeMargin(pace,minutes);
+  if (!margin) return null;
+  const {seconds,history}=margin;
+  const basis=history?'по истории':'по регламенту';
+  if (seconds<0) return notice('По расчёту времени может не хватить. Сверх лимита '+basis+' — '+duration(-seconds)+'.');
+  if (seconds===0) return notice('План '+basis+' занимает весь лимит. Запаса на задержки нет.');
+  return muted('Запас '+basis+' — '+duration(seconds)+'. Паузы в лимит не входят.');
+}
 
 const group=(label,...controls)=>h('fieldset',{class:'choice-field lesson-choices'},
   h('legend',{},label),row(...controls));

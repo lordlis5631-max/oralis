@@ -72,3 +72,13 @@ export function forecast(sessions,classId,bankKey,{reading,answer},count) {
   const median=n>=5?(sample[Math.floor((n-1)/2)]+sample[Math.floor(n/2)])/2000:null;
   return {base:count*(reading+answer+10),n,median,expected:median===null?null:count*(median+10)};
 }
+
+// Лимит не останавливает начатый ответ. Предупреждение не блокирует Enter.
+export function ticketTimeShort(s,ms) {
+  return s.state==='calling'&&ms!==null&&ms>0&&ms<(s.settings.reading+s.settings.answer)*1000;
+}
+export function timeMargin(pace,minutes) {
+  if (!pace||!minutes) return null;
+  const seconds=Math.floor(minutes*60-Math.max(pace.base,pace.expected??0));
+  return {seconds,history:(pace.expected??0)>pace.base};
+}

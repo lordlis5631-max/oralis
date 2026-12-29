@@ -116,9 +116,18 @@ export function lookup(banks,mobile,db) {
   const meta=h('p',{class:'muted'});
   const bankCaption=h('span',{class:'bank-disclosure-caption'});
   const picker=bankPicker(banks,{selectedKey:localGet('key-bank'),change:({bank})=>{
-    if (bank) localSet('key-bank',bank.key);
+    const switched=mobile&&bank&&bank.id!==lastBank;
+    if (bank) {
+      localSet('key-bank',bank.key);
+      lastBank=bank.id;
+    }
+    // При выборе пары глав банк может временно отсутствовать.
+    // В пределах версий одного банка можно сверять один и тот же номер.
+    if (switched) number.value='';
     render();
+    if (switched) number.focus();
   }});
+  let lastBank=picker.current.bank?.id;
   const number=input('',{inputmode:'numeric',id:'ticket-lookup',autocomplete:'off',placeholder:'Например, 047'});
   const clear=btn('Очистить',()=>{number.value='';render();number.focus();});
   const prev=btn('Назад',()=>move(-1));

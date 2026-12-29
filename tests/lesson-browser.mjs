@@ -238,6 +238,7 @@ async function dashboard(chrome,base,dir) {
 }
 
 export async function lessonBrowser(chrome,base,dir) {
+  await mobileChange(chrome,base,dir);
   await safeDay(chrome,base,dir);
   await restorePhases(chrome,base);
   await boundaries(chrome,base,dir);
@@ -286,6 +287,8 @@ async function boundaries(chrome,base,dir) {
   await p.size(1024,768);await setup(p,base,2);
   await p.click('7 мин');await p.value('#plan-minutes',1);
   const url=await begin(p);const s=await call(p);
+  await text(p,'На полный билет нужно 01:10');
+  await p.screenshot(join(dir,'66-time.png'));
   await p.eval(()=>{
     const now=performance.now.bind(performance);
     window.jump=0;
@@ -297,7 +300,9 @@ async function boundaries(chrome,base,dir) {
   await text(p,'Время опроса закончилось');
   eq((await state(p)).candidateId,s.candidateId);
   eq((await state(p)).attempts,[]);
-  await p.click('Продолжить');await p.click('7 мин');await p.value('#plan-minutes',5);await p.click('Начать отрезок');await call(p);
+  await p.click('Продолжить');await p.click('7 мин');await p.value('#plan-minutes',1);
+  await text(p,'времени может не хватить');await p.value('#plan-minutes',5);
+  await text(p,'Запас по регламенту — 2 мин 20 с');await p.click('Начать отрезок');await call(p);
   await p.eval(()=>document.querySelector('button[aria-keyshortcuts="S"]').focus());
   await p.key('Enter');await until(async()=>(await state(p)).candidateId!==s.candidateId,'Enter по кнопке');
   await wait(440);await p.click('Отложить');await text(p,'Все вызовы отложены');
@@ -485,4 +490,25 @@ async function verifyJournal(p,dir) {
   }
   await p.size(1366,768);
   console.log('PASS W06–W07: 11 оценок, 5 за последний отрезок, фильтры, экспорт XLSX/CSV выборки и полный JSON');
+}
+
+async function mobileChange(chrome,base,dir) {
+  const p=await chrome.tab(await chrome.context());
+  await p.size(390,844,true);await p.goto(base+'keys.html');
+  await until(()=>p.eval(()=>!!navigator.serviceWorker.controller),'SW ключей');
+  await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  await p.goto(base+'keys.html');
+  await p.eval(()=>document.querySelector('.bank-disclosure').open=true);
+  const topic='[data-bank-control=topic]';
+  await p.value(topic,'ОГЭ № 2. Грамматические основы');
+  await p.value('#ticket-lookup','012');await text(p,'Билет 012');
+  await p.value(topic,bank.topics[0]);
+  eq(await p.eval(()=>[document.activeElement.id,document.querySelector('#ticket-lookup').value,!!document.querySelector('.key-card')]),
+    ['ticket-lookup','',false]);
+  await p.eval(()=>{document.querySelector('.bank-disclosure').open=false;scrollTo(0,0);});
+  await p.screenshot(join(dir,'66-keys.png'));
+  await p.value('#ticket-lookup','012');await p.click('Подробно');await text(p,'Билет 012');
+  await p.click('Кратко');await text(p,'Билет 012');
+  eq(p.issues,[]);await p.close();
+  console.log('PASS W09: смена банка офлайн очищает поиск и возвращает фокус, краткие и подробные ключи сохраняют номер');
 }

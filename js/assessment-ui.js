@@ -1,4 +1,4 @@
-import {lessonProgress,runningClock,remainingTime,delivery,deliveryText} from './lesson.js';
+import {lessonProgress,ticketTimeShort,runningClock,remainingTime,delivery,deliveryText} from './lesson.js';
 import {callScreen,newLesson,stopScreen} from './call-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,notice,muted,modal,labels} from './ui.js';
 import {saveSession,getOne} from './storage.js';
@@ -85,7 +85,11 @@ export async function assessmentPage(root,db,initial,bank,security) {
   function updateBudget() {
     if (!budget) return;
     const time=remainingTime(s,elapsed());
-    const text=time===0?'Время опроса закончилось'+(s.state==='active'?' · Завершите ответ':''):'До конца опроса · '+clockText(time);
+    const short=ticketTimeShort(s,time);
+    const text=time===0?'Время опроса закончилось'+(s.state==='active'?' · Завершите ответ':''):
+      short?'Осталось '+clockText(time)+' · На полный билет нужно '+clockText((s.settings.reading+s.settings.answer)*1000):
+      'До конца опроса · '+clockText(time);
+    budget.classList.toggle('short-time',short);
     if (budget.textContent!==text) budget.textContent=text;
   }
   function move(reason) {

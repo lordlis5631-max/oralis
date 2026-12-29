@@ -105,6 +105,8 @@ ol.task-text {padding-left:1.35em}
 }
 @media(max-width:345px) {.call-actions {grid-template-columns:1fr}.call-actions .shortcut {flex-direction:row;gap:8px}}
 .lesson-clock {font-weight:600;color:var(--accent-hover)}
+.call-screen .lesson-clock {padding:5px 12px;border-radius:var(--radius-sm)}
+.call-screen .lesson-clock.short-time {color:var(--warning);background:var(--warning-soft)}
 .controls .lesson-clock {margin-right:auto;font-size:.9375rem}
 .neutral-content {min-width:0}
 @media(max-width:550px) {.neutral {padding:16px}.call-screen .neutral-content {gap:14px}}

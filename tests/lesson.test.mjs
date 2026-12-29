@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {bankFixture,kapitanskayaBaseline} from './literature-fixtures.mjs';
 import {createSession,currentAttempt,transition,isLive,pickTicket} from '../js/session.js';
 import {checkSession} from '../js/session-validation.js';
-import {segment,countSegment,forecast,remainingTime,delivery,lessonProgress} from '../js/lesson.js';
+import {segment,countSegment,forecast,remainingTime,delivery,lessonProgress,timeMargin,ticketTimeShort} from '../js/lesson.js';
 import {backup,parseBackup,calculate,rowsFor,tables,resultsCsv} from '../js/results.js';
 import {finalBankId} from '../js/final-bank.js';
 
@@ -319,6 +319,7 @@ test('W02: старая завершённая работа с незакрыт�
   const fixed=await reload(restore(saved));
   eq([fixed.state,calculate(fixed).checked,fixed.results.at(-1).grade,fixed.queue.includes(id)],['completed',1,4,false]);
   eq(fixed.usedTicketIds,prior.usedTicketIds);assert.throws(()=>restore(fixed));
+  eq(tables(fixed,bank).Ведомость.slice(1).filter(r=>r[1]!==null).map(r=>r[1]),[4]);
   for(const type of ['annulResult','purgeResult'])assert.throws(()=>restore(transition(fixed,{type,studentId:id},bank)));
   assert.throws(()=>restore({...saved,events:saved.events.filter(e=>e.type!=='undo')}));
 });
@@ -358,4 +359,24 @@ test('W06: день ответа независим от номера отрез
   const packet=await backup({classes:[],sessions:[l.s],banks:[bank]});
   const restored=(await parseBackup(JSON.stringify(packet))).sessions[0];
   eq(rowsFor(restored,bank,'name','','latest'),rows('latest'));
+});
+
+test('W08: запас по более долгому прогнозу, предупреждение до выдачи, граница 419 / 420 с',()=>{
+  eq(timeMargin({base:400,expected:390},7),{seconds:20,history:false});
+  eq(timeMargin({base:400,expected:430},7),{seconds:-10,history:true});
+  eq(timeMargin({base:420},7).seconds,0);
+  eq(timeMargin({base:500},null),null);
+  for(const seconds of [11,12]){
+    const l=lesson({target:5,minutes:7,answer:80},28);
+    l.step('begin');
+    eq([90000,89999,1,0,null].map(ms=>ticketTimeShort(l.s,ms)),[false,true,true,false,false]);
+    for(let i=0;i<4;i++){l.step('open',{},12000);l.grade(90000);}
+    eq(remainingTime(l.s),12000);
+    l.step('open',{},seconds*1000);
+    if(seconds===11){
+      eq(l.s.state,'active');eq(ticketTimeShort(l.s,1000),false);
+      l.grade(90000);eq(calculate(l.s).checked,5);
+    }else eq(calculate(l.s).checked,4);
+    eq(l.s.stop,'time');eq(l.s.usedTicketIds.length,calculate(l.s).checked);
+  }
 });

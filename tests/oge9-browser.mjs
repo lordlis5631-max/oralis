@@ -53,6 +53,8 @@ async function keys(chrome,base,temp,dir,bank) {
     await phone.eval(()=>{document.querySelector('.key-import').open=true;});
     await phone.upload('.key-import input[type=file]',file);
     await visible(phone,'Версия банка доступна на этом устройстве');
+    assert.equal(await phone.eval(()=>document.querySelector('#ticket-lookup').value),'');
+    await phone.value(lookup,'049');
     await visible(phone,bank.tickets[48].blocks[0].items[0].answer);
     assert.deepEqual((await state(phone)).banks,[bank]);
     await phone.goto(base+'keys.html');

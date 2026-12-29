@@ -49,8 +49,12 @@ async function mobile(chrome,base,temp,screenshots,bank,legacy) {
     await phone.value(version,catalogue[0].key);
     assert.equal(await selection(phone),catalogue[0].key);
     await text(phone,'Причастие');
+    assert.ok(await phone.eval(()=>document.activeElement.id==='ticket-lookup'&&!document.activeElement.value&&!document.querySelector('.key-card')));
+    await phone.value(number,'060');
     assert.ok(await phone.eval(()=>document.querySelector('.key-card .key-block')&&!document.querySelector('.oge2-key-card')));
     await phone.eval(()=>[...document.querySelectorAll('input[name="bank-subject"]')].find((item)=>item.value==='Литература').click());
+    assert.ok(await phone.eval(()=>!document.querySelector('#ticket-lookup').value&&!document.querySelector('.key-card')));
+    await phone.value(number,'060');
     await text(phone,'Номер не найден');
     await phone.value(number,'001');
     assert.ok(await phone.eval(()=>document.querySelector('.key-card .literature-key')&&!document.querySelector('.oge2-key-card')));

@@ -1,8 +1,8 @@
 import {h,btn,row,muted,check,notice,modal} from './ui.js';
 import {neutral} from './projector.js';
 import {studentLabels} from './student-names.js';
-import {planControls,pupils} from './plan-ui.js';
-import {planError,segment,attendanceCounts} from './lesson.js';
+import {planControls,pupils,paceNote} from './plan-ui.js';
+import {planError,segment,attendanceCounts,forecast,duration} from './lesson.js';
 
 function shortcut(key,label,action,kind='',props={}) {
   return btn([h('kbd',{'aria-hidden':'true'},key),label],action,'shortcut '+kind,
@@ -50,6 +50,12 @@ export function newLesson(s,bank,act) {
     confirm.disabled=!!issue;
     info.replaceChildren(muted('В очереди '+count+' · Билетов осталось '+left),
       issue?notice(issue):muted('План '+n+' · '+(minutes?minutes+' мин':'Без лимита')+' · Резерв '+(left-n)));
+    if (!issue) {
+      const pace=forecast([s],s.classId,s.bankKey,s.settings,n);
+      info.append(muted('По регламенту со сменой — '+duration(pace.base)+
+        (pace.expected?' · По этой работе — '+duration(pace.expected):'')));
+      if (minutes) info.append(paceNote(pace,minutes));
+    }
     if (!issue&&left<3*n) info.append(notice('Запас меньше трёх билетов на ученика. Нажмите «Начать отрезок», чтобы подтвердить.'));
   }
   const dialog=modal('Новый отрезок',h('div',{class:'stack'},
