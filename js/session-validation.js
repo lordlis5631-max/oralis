@@ -101,8 +101,12 @@ function checkAttempts(s,bank,ids) {
 function checkResults(s,ids,byAttempt) {
   assertBackup(indexed(s.results),'повторяется ID результата');
   const latest=new Map();
-  const active=new Map();
+  const active=new Map(),transferred=new Set();
   for (const r of s.results) {
+    if (Object.hasOwn(r,'inJournal')) {
+      assertBackup(r.inJournal===true&&!transferred.has(r.studentId),'неверная или повторная отметка переноса в журнал');
+      transferred.add(r.studentId);
+    }
     const attempt=byAttempt.get(r.attemptId);
     const previous=latest.get(r.studentId);
     assertBackup(ids.has(r.studentId)&&r.sessionId===s.id&&attempt?.studentId===r.studentId&&

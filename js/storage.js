@@ -1,4 +1,5 @@
 import {isLive} from './session.js';
+import {setTransferred} from './journal.js';
 import {combineBanks,sealBank} from './bank.js';
 import {numberStudents} from './student-names.js';
 import {checkSession} from './session-validation.js';
@@ -110,6 +111,15 @@ export async function saveSession(db,next,expected,bank,rosterRevision,history) 
     return next;
   });
 }
+export function saveTransfer(db,entry,checked) {
+  return run(db,['sessions'],true,async ({sessions})=>{
+    const current=await request(sessions.get(entry.session.id));
+    const next=setTransferred(current,entry,checked);
+    if (next!==current) await request(sessions.put(next));
+    return next;
+  });
+}
+
 export function deleteRosterData(db,{classId,studentId,mode,revision}) {
   return run(db,['classes','sessions'],true,async ({classes,sessions})=>{
     const roster=await request(classes.get(classId));
