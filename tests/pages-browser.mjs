@@ -499,6 +499,11 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-scores span')].map(n=>+n.textContent)),[5,3,5]);
         assert.equal(await next.eval(()=>document.querySelector('[data-trend]').textContent),'Колебания 3–5');
         assert.equal(await next.eval(()=>document.querySelectorAll('.student-review').length),0);
+        await next.size(1366,768);
+        assert.ok(await next.eval(()=>{
+          const box=document.querySelector('.student-trend').getBoundingClientRect();
+          return box.top>=0&&box.bottom<=innerHeight;
+        }));
         await screenshot(next,'73-upgrade');
         console.log('PASS M09: динамика 5 → 3 → 5 из старых оценок без повторного ввода после 1.3.5');
       } else await screenshot(next,'72-upgrade');

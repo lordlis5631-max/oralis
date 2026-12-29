@@ -166,7 +166,9 @@ async function updates(chrome,context,p,base,dir,path) {
   eq(await shown(second),false);
   const sw=await readFile(join(path,'sw.js'),'utf8');
   const script=await readFile(join(path,'js/offline.js'),'utf8');
-  const version='1.3.6'; // Только в изолированной рабочей папке теста.
+  // В изолированной копии ожидающий worker всегда на одну правку новее.
+  const current=script.match(/appVersion='(\d+\.\d+\.\d+)'/)[1];
+  const version=current.replace(/\d+$/,patch=>String(Number(patch)+1));
   await writeFile(join(path,'js/offline.js'),script.replace(/appVersion='[^']+'/,"appVersion='"+version+"'"));
   await writeFile(join(path,'sw.js'),sw.replace(/const RELEASE = "[^"]+"/,'const RELEASE = "future-test"')
     .replace(/const VERSION = "[^"]+"/,'const VERSION = "'+version+'"'));
