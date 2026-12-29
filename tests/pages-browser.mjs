@@ -181,6 +181,8 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
+const withDistribution=version=>['1.3.0','1.3.1'].includes(version);
+
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
   return page.eval(async ({includeActive,bankId,rotation})=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
@@ -218,7 +220,7 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       if (['ru-8-oge-2','ru-8-oge-9'].includes(bank.id)) localSet('key-bank',bank.key);
       return {closed,pending,active};
     } finally {db.close();}
-  },{includeActive,bankId,rotation:version==='1.3.0'});
+  },{includeActive,bankId,rotation:withDistribution(version)});
 }
 
 async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
@@ -455,7 +457,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
     const grades=await next.eval(()=>[...document.querySelectorAll('td.grade')].map(cell=>cell.textContent).sort());
-    assert.deepEqual(grades,previous.version==='1.3.0'?['','','4','5']:['4','5']);
+    assert.deepEqual(grades,withDistribution(previous.version)?['','','4','5']:['4','5']);
     await contains(next,'Главы VIII–IX · v'+oldBank.version);
     await next.goto(base+'keys.html',true,false);
     await contains(next,'Офлайн · готово');
@@ -483,7 +485,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(resumed.results,session.results);
     assert.deepEqual(resumed.queue,session.queue);
     assert.deepEqual(resumed.usedTicketIds,session.usedTicketIds);
-    if (previous.version==='1.3.0') {
+    if (withDistribution(previous.version)) {
       assert.deepEqual(priorData.classes.find(c=>c.id==='class-0').distribution,{mode:'balanced',since:'2024-01-01'});
       assert.deepEqual(resumed.settings.distribution,{mode:'balanced',since:'2024-01-01'});
       assert.equal(resumed.attendance['audit13-3'],'today');
@@ -492,7 +494,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       const restored=await parseBackup(packet);
       assert.equal(restored.version,5);
       assert.deepEqual(restored.sessions,priorData.sessions);
-      console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после 1.3.0');
+      console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после '+previous.version);
     }
     assert.deepEqual(next.issues,[]);
   } finally {
@@ -536,7 +538,8 @@ try {
       {version:'1.1.12',revision:'ee69942fb86c4b68ad4ec9d21741baff07e0b855',bankVersion:'2.1.0'},
       {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'},
       {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'},
-      {version:'1.3.0',revision:'e446cae2918902bd631279e560a9a15d001b4eec',bankVersion:'2.1.0'}
+      {version:'1.3.0',revision:'e446cae2918902bd631279e560a9a15d001b4eec',bankVersion:'2.1.0'},
+      {version:'1.3.1',revision:'3b420bbceb326f12b6398869b614e922a2bc06d6',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

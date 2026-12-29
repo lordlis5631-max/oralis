@@ -178,7 +178,7 @@ export function setupPage(db,data,banks,loadError) {
     const count=eligible();
     heldText.hidden=!held.size;
     heldText.textContent='Не сегодня '+held.size+' · В очереди '+count;
-    rotation.update(bank,present);
+    rotation.update(bank,present,held);
     const issue=reason();
     start.disabled=!!issue||saving;
     summary.hidden=!bank;

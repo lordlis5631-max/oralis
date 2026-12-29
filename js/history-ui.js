@@ -4,7 +4,7 @@ import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './stor
 import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
 import {segment,countSegment,lessonProgress,deliveryText} from './lesson.js';
-import {lessonFields,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
+import {lessonFields,historyClasses,filterHistory,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
 const describe=(context)=>contextCaption(context)+' · v'+context.version+' · '+context.reading+' + '+context.answer+' с';
@@ -53,26 +53,66 @@ const empty='Нет данных';
 const metric=(title,value,note)=>h('div',{class:'metric'},h('span',{},title),h('strong',{},value),h('small',{},note));
 const fmt=(value,format=number)=>value===null?empty:format.format(value);
 
-export function historyPage(db,data,id) {
-  let s=data.sessions.find((item)=>item.id===id);
-  if (!s) {
-    let entries=data.sessions;
-    const listing=card();
-    const status=h('div',{'aria-live':'polite'});
-    const bankByKey=new Map(data.banks.map((bank)=>[bank.key,bank]));
-    const subjectOf=(entry)=>sessionContext(entry,bankByKey.get(entry.bankKey)).subject;
-    const subjects=[...new Set(entries.map(subjectOf))].sort((a,b)=>a.localeCompare(b,'ru'));
-    const subject=select([['','Все предметы'],...subjects.map((name)=>[name,name])],'',()=>draw());
-    const draw=()=>listing.replaceChildren(historyList(
-      entries.filter((entry)=>!subject.value||subjectOf(entry)===subject.value),data.banks,(session)=>confirmSessionDeletion(db,session,(id)=>{
-      entries=entries.filter((item)=>item.id!==id);
+function archive(db,data) {
+  let entries=data.sessions;
+  const listing=card();
+  const status=h('div',{'aria-live':'polite'});
+  const banks=new Map(data.banks.map(bank=>[bank.key,bank]));
+  const subjectOf=s=>banks.get(s.bankKey)?.subject??sessionContext(s).subject;
+  const subjects=[...new Set(entries.map(subjectOf))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const saved=history.state?.oralisArchive??{};
+  const group=select([['','Все классы'],...historyClasses(entries,data.classes)],saved.classId,change,{id:'history-class'});
+  const subject=select([['','Все предметы'],...subjects.map(name=>[name,name])],saved.subject,change,{id:'history-subject'});
+  const from=input(saved.from,{type:'date',id:'history-from',oninput:change});
+  const to=input(saved.to,{type:'date',id:'history-to',oninput:change});
+  const reset=btn('Сбросить',()=>{
+    group.value=subject.value=from.value=to.value='';
+    change();
+    group.focus();
+  },'quiet');
+  const tally=h('span',{class:'small muted numeric',role:'status'});
+  const filters=h('div',{class:'archive-filters'},
+    field('Класс',group),h('div',{class:'history-subject'},field('Предмет',subject)),
+    field('Дата с',from),field('Дата по',to),h('div',{class:'row'},tally,reset));
+
+  function change() {
+    status.replaceChildren();
+    draw();
+  }
+  function draw() {
+    const options={classId:group.value,subject:subject.value,from:from.value,to:to.value};
+    const invalid=from.validity.badInput||to.validity.badInput;
+    const reversed=from.value&&to.value&&from.value>to.value;
+    const active=invalid||Object.values(options).some(Boolean);
+    reset.hidden=tally.hidden=!active;
+    if (invalid||reversed) {
+      tally.textContent='';
+      listing.replaceChildren(notice(invalid?'Укажите полную дату.':'Дата начала периода позже даты окончания.'));
+      return;
+    }
+    // Восстановить выбор при возврате из ведомости, не добавляя данные в адрес страницы.
+    try {history.replaceState({...history.state,oralisArchive:options},'');}
+    catch { /* Фильтры работают и при запрете записи истории браузера. */ }
+    const matches=filterHistory(entries,options,subjectOf);
+    tally.textContent=matches.length+' из '+entries.length;
+    listing.replaceChildren(matches.length?historyList(matches,data.banks,remove):
+      muted(active?'По выбранным условиям проверочных нет.':'Проверочных пока нет.'));
+  }
+  function remove(session) {
+    confirmSessionDeletion(db,session,id=>{
+      entries=entries.filter(item=>item.id!==id);
       draw();
       status.replaceChildren(notice('Проверочная удалена из истории.','success'));
-    })));
-    draw();
-    return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),
-      h('div',{class:'history-subject'},field('Предмет',subject)),status,listing];
+    });
   }
+  draw();
+  return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),
+    filters,status,listing];
+}
+
+export function historyPage(db,data,id) {
+  let s=data.sessions.find((item)=>item.id===id);
+  if (!s) return archive(db,data);
   const bank=data.banks.find((b)=>b.key===s.bankKey);
   if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
   let order='name';

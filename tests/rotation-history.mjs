@@ -43,6 +43,16 @@ await isolated(async(chrome,base)=>{
   await p.goto(base+'assessment.html');
   await p.click('Равномерно');
   await p.value('#rotation-since','2024-01-01');
+  await p.eval(()=>document.querySelector('[data-coverage=subject]').click());
+  await p.value('.coverage-panel select','class');
+  const counts=await p.eval(()=>[...document.querySelectorAll('[data-coverage-id]')].map(row=>[
+    row.dataset.coverageId,Number(row.cells[1].textContent),row.cells[3].textContent]));
+  assert.equal(counts.length,35);
+  for (const [id,n,date] of counts) {
+    assert.equal(n,expected.counts[id]??0);
+    assert.equal(date!=='—',n>0);
+  }
+  assert.equal(counts.reduce((sum,[,n])=>sum+n,0),300);
   await p.eval(()=>document.querySelector('[data-preset-today]').click());
   await p.click('5 учеников');
   await p.click('Начать проверочную');
@@ -65,7 +75,13 @@ await isolated(async(chrome,base)=>{
   const order=saved.queue.map(id=>(expected.last.includes(id)?1000:0)+(expected.counts[id]??0));
   assert.deepEqual(order,[...order].sort((a,b)=>a-b));
   assert.deepEqual([saved.version,saved.all,saved.same,saved.results],[5,301,true,1500]);
+  await p.goto(base+'history.html');
+  const total=()=>p.eval(()=>document.querySelectorAll('.history-item').length);
+  assert.equal(await total(),301);
+  await p.value('#history-class',expected.selected);
+  assert.equal(await total(),61);
   assert.deepEqual(p.issues,[]);
+  console.log('PASS R08: 35 строк сводки сверены с независимым подсчётом 300 оценок класса, в истории 61 из 301');
   console.log('PASS длинная история офлайн · 5 классов по 35 · 300 завершённых работ · 1500 оценок · 34 в новой очереди · все 301 сеанс совпали после чтения JSON v5');
   await p.close();
 });
