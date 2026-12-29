@@ -170,6 +170,7 @@ node tests/browser.mjs
 node tests/browser.mjs --lesson
 node tests/browser.mjs --rotation
 node tests/rotation-simulation.mjs
+node tests/rotation-history.mjs
 node tests/pages-browser.mjs
 node tools/build.mjs
 ```

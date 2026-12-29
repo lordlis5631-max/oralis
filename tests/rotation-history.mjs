@@ -1,0 +1,71 @@
+// Дополнительная проверка длинной истории в чистом профиле без сети.
+import assert from 'node:assert/strict';
+import {isolated,until} from './chromium.mjs';
+
+await isolated(async(chrome,base)=>{
+  const p=await chrome.tab(await chrome.context());
+  await p.goto(base);
+  await until(()=>p.eval(()=>!!navigator.serviceWorker.controller),'подготовка офлайн');
+  await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  const expected=await p.eval(async()=>{
+    const {openStorage,readAll,importStorage,localSet}=await import('./js/storage.js');
+    const {createSession,transition}=await import('./js/session.js');
+    const {responseDate}=await import('./js/rotation.js');
+    const {loadBanks}=await import('./js/bank.js');
+    const bank=(await loadBanks()).find(b=>b.id==='ru-7-participle');
+    const db=await openStorage(),prior=await readAll(db);
+    let seed=42;
+    const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
+    const sessions=[],classes=[],counts={};
+    for(const row of prior.classes) {
+      const students=Array.from({length:35},(_,i)=>({id:row.id+'-s'+i,fullName:'Тест '+i,displayName:'',active:true}));
+      const roster={...row,students};
+      classes.push(roster);
+      const present=students.map(s=>s.id);
+      for(let t=0;t<60;t++) {
+        const time=new Date(2024,0,1+t,9).getTime();
+        let s=createSession(roster,bank,{date:responseDate(time),title:'Проба '+t,topics:bank.topics,present,
+          settings:{reading:10,answer:80,nameMode:'number',target:5}},rng,time);
+        function act(type){s=transition(s,{type,grade:4},bank,{now:s.updatedAt+1000,elapsed:400,rng});}
+        act('begin');
+        for (let k=0;k<5;k++) {act('open');act('grade');}
+        act('completed');
+        for(const {studentId} of s.results) counts[studentId]=(counts[studentId]??0)+1;
+        sessions.push(s);
+      }
+    }
+    const selected=classes.at(-1).id;
+    localSet('class',selected);
+    await importStorage(db,{classes,sessions,banks:[bank]},'restore',prior);
+    db.close();
+    return {counts,selected,last:sessions.at(-1).results.map(r=>r.studentId)};
+  });
+  await p.goto(base+'assessment.html');
+  await p.click('Равномерно');
+  await p.value('#rotation-since','2024-01-01');
+  await p.eval(()=>document.querySelector('[data-preset-today]').click());
+  await p.click('5 учеников');
+  await p.click('Начать проверочную');
+  await until(()=>p.eval(()=>document.body.innerText.includes('Вызвать первого ученика')),'запуск на длинной истории');
+  const saved=await p.eval(async()=>{
+    const {openStorage,readAll}=await import('./js/storage.js');
+    const {backup,parseBackup}=await import('./js/results.js');
+    const db=await openStorage();
+    const source=await readAll(db);db.close();
+    const copy=await parseBackup(JSON.stringify(await backup(source)));
+    const fresh=copy.sessions.find(s=>s.state==='draft');
+    return {queue:fresh.queue,roster:fresh.classId,version:copy.version,all:copy.sessions.length,
+      same:JSON.stringify(source.sessions)===JSON.stringify(copy.sessions),
+      results:copy.sessions.reduce((acc,s)=>acc+s.results.length,0)};
+  });
+  assert.equal(saved.roster,expected.selected);
+  assert.equal(saved.queue.length,34);
+  assert.equal(new Set(saved.queue).size,34);
+  assert.ok(!saved.queue.includes(expected.selected+'-s0'));
+  const order=saved.queue.map(id=>(expected.last.includes(id)?1000:0)+(expected.counts[id]??0));
+  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+  assert.deepEqual([saved.version,saved.all,saved.same,saved.results],[5,301,true,1500]);
+  assert.deepEqual(p.issues,[]);
+  console.log('PASS длинная история офлайн · 5 классов по 35 · 300 завершённых работ · 1500 оценок · 34 в новой очереди · все 301 сеанс совпали после чтения JSON v5');
+  await p.close();
+});
