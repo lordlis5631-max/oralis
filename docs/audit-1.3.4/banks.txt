@@ -1,0 +1,14 @@
+Банк   Версия   Билеты   SHA-256
+ru-7-participle  2.0.0  120  267ab2f38adadbb2624e8555cc799990757e1e7fdede65a555fce71ff36df91d
+lit-7-taras-bulba-iv-v  2.0.0  48  abe877a3ae6196320debd26e476ecec1bf59168d2d783575a65e79fde0a90c1b
+lit-8-kapitanskaya-dochka-vi-vii  2.0.0  48  ec82baffb04b0712acf659bf2b6f492f39cebe23aa96d66b3845cecff1395364
+lit-7-taras-bulba-vi-vii  2.0.0  48  f4cf5b597eafeaad601828f0203aa852a132e4adbbe1c8ba6e69f4e32dbfa1d4
+ru-8-oge-2  1.1.0  60  040d66fa4bb4249e2ea74b04c3cba4bb293343093b5ff993e871eca3d64b46ee
+ru-8-oge-9  1.0.0  60  7bd2225241ad74a538256e36858902d381d6cf5ac9b054f6bacc8ab3ce5946d4
+ru-7-n-nn  1.0.0  60  5b3fe70c5bffaaa961ae8723bfc6eb722ef7c7ea825389f62aa7cd0eb45d7178
+lit-8-kapitanskaya-dochka-viii-ix  2.1.0  48  620fdec2dcaffe31bd7c186636cf9df02f67a97ac033495aec6a3a34543c366a
+lit-8-kapitanskaya-dochka-viii-ix  2.0.0  48  18cd2b9efedc4a60dbce65a0d8e65e9d1c239c47c59144f2a8b5117bcac084f7
+lit-7-taras-bulba-viii-ix  1.0.0  48  c8b099b128d4475e8e98e90dc95a6126481f22717b6f01c8351bbf3a6fb6751e
+lit-8-kapitanskaya-dochka-x-xi  1.0.0  48  1afae797bd51773c18824b3fad0e272a423fb6c47b43ef8d37f52c2a2066dfd2
+lit-8-kapitanskaya-dochka-final  2.0.0  60  10a8c1efc704efc89d2d213bed6e523d2a983282659707a09b1ff5e98853f572
+PASS 12 записей каталога, 11 банков, 648 билетов в актуальных редакциях. Все файлы совпадают с v1.3.3 и dist.

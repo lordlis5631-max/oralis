@@ -245,6 +245,8 @@ async function resetLocal(chrome,page,base,context,downloads,other,screenshots) 
   await page.click('Отмена');
   await parallel.eval(()=>window.releaseTestAssessment());
   await page.click('Удалить локальные данные');
+  // Chromium может отложить снимок фоновой страницы, пока активна параллельная вкладка.
+  await page.call('Page.bringToFront');
   await page.screenshot(join(screenshots,'28-reset-local-confirmation.png'));
   await page.click('Скачать копию перед удалением');
   await waitDownload(downloads,'oralis-before-clear.json');
