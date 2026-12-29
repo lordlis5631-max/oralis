@@ -437,7 +437,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         const {journalEntries}=await import('./js/journal.js');
         const db=await openStorage();
         const s=await getOne(db,'sessions',id);
-        await saveTransfer(db,journalEntries(s)[0],true);
+        await saveTransfer(db,journalEntries(s).find(entry=>entry.student.id==='audit13-1'),true);
         db.close();
       },ids.closed);
     }
@@ -490,6 +490,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(metadata,['2025-09-01',1700000000000,false]);
       await next.eval(()=>document.querySelector('[data-result-row="audit13-1"] .student-name').click());
       await until(()=>next.eval(()=>!!document.querySelector('.student-overview')),'история после обновления');
+      assert.deepEqual(priorData.sessions.flatMap(s=>s.results.filter(r=>r.inJournal).map(r=>r.studentId)),['audit13-1']);
       const expected=priorData.sessions.flatMap(s=>s.results.filter(r=>r.studentId==='audit13-1'&&r.supersededAt===null))
         .map(r=>r.grade).sort();
       assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-view section .grade')].map(n=>+n.textContent).sort()),expected);
