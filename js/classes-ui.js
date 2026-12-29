@@ -5,6 +5,7 @@ import {cleanName,validName,textTable,rosterJson,previewNames,duplicates,sortNam
 import {xlsx,readWorkbook,workbookRows} from './workbook.js';
 import {backup,download} from './results.js';
 import {numberStudents} from './student-names.js';
+import {studentFilter} from './student-filter.js';
 
 export function classesPage(db,initial) {
   let classes=initial.map((roster)=>({...roster,students:numberStudents(roster.students)}));
@@ -208,7 +209,13 @@ export function classesPage(db,initial) {
     [current[index],current[index+delta]]=[next,student];
     void save({...roster,students:[...current,...roster.students.filter((p)=>!p.active)]});
   }
+  const filter=studentFilter({change:filtered=>{
+    for (const button of root.querySelectorAll('[data-move]')) button.disabled=filtered;
+  }});
+  let shownClass;
   function render() {
+    if (shownClass!==active) filter.reset();
+    shownClass=active;
     const roster=classes.find((c)=>c.id===active);
     const listed=classes.filter((c)=>showArchive||!c.archived);
     const students=roster?.students.filter((s)=>showArchive||s.active)??[];
@@ -225,16 +232,17 @@ export function classesPage(db,initial) {
             btn('Скачать список JSON',()=>exportRoster(roster.id)),
             btn(roster.archived?'Вернуть класс':'Архивировать класс',()=>save({...roster,archived:!roster.archived})),
             btn('Удалить класс',()=>confirmDeletion(roster),'danger')),
-          students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'№'),h('th',{scope:'col'},'ФИ'),h('th',{scope:'col'},'Действия'))),
+          filter.node,students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'№'),h('th',{scope:'col'},'ФИ'),h('th',{scope:'col'},'Действия'))),
             h('tbody',{},students.map((p)=>h('tr',{},h('td',{class:'numeric'},p.number),h('td',{},p.fullName,p.displayName&&h('div',{class:'muted small'},p.displayName),
               !p.active&&h('span',{class:'pill'},'Архив')),h('td',{},row(
                 btn('Правка',()=>editStudent(roster,p),'quiet'),
-                p.active&&btn('↑',()=>move(roster,p,-1),'quiet',{'aria-label':'Выше '+p.fullName}),
-                p.active&&btn('↓',()=>move(roster,p,1),'quiet',{'aria-label':'Ниже '+p.fullName}),
+                p.active&&btn('↑',()=>move(roster,p,-1),'quiet',{'data-move':'up','aria-label':'Выше '+p.fullName}),
+                p.active&&btn('↓',()=>move(roster,p,1),'quiet',{'data-move':'down','aria-label':'Ниже '+p.fullName}),
                 btn(p.active?'В архив':'Вернуть',()=>save({...roster,students:roster.students.map((x)=>x.id===p.id?{...x,active:!x.active}:x)}),'quiet'),
                 btn('Удалить',()=>confirmDeletion(roster,p),'quiet',{'aria-label':'Удалить '+p.fullName+' · № '+p.number})
               ))))))):muted('Список пока пуст. Импортируйте его или добавьте учеников вручную.'))
           :card(muted('Создайте первый класс.'))));
+    filter.bind(students,root.querySelectorAll('tbody tr'));
   }
   render();
   return root;

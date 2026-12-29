@@ -1,3 +1,4 @@
+import {studentFilter,attendanceGroups} from './student-filter.js';
 import {rotationControls} from './rotation-ui.js';
 import {planControls,paceNote} from './plan-ui.js';
 import {forecast,duration,lessonProgress,deliveryText,segment} from './lesson.js';
@@ -42,6 +43,16 @@ export function setupPage(db,data,banks,loadError) {
   let saving=false;
   const error=h('div');
   const attendance=h('div',{class:'list attendance-list'});
+  const all=btn('Отметить всех',()=>attendanceRows(true),'quiet');
+  const none=btn('Снять отметки',()=>{present.clear();held.clear();attendanceRows();},'quiet');
+  const filter=studentFilter({groups:attendanceGroups,
+    status:id=>!present.has(id)?'absent':held.has(id)?'today':'waiting',
+    change:filtered=>{
+      for (const action of [all,none]) {
+        action.disabled=filtered;
+        action.title=filtered?'Для всего класса очистите поиск и выберите «Все»':'';
+      }
+    }});
   const continuation=h('div');
   const description=h('p',{class:'muted'});
   const summary=h('div',{class:'bank-summary muted'});
@@ -126,11 +137,12 @@ export function setupPage(db,data,banks,loadError) {
         toggle.disabled=!present.has(p.id);
         toggle.setAttribute('aria-pressed',String(held.has(p.id)));
         toggle.textContent=held.has(p.id)?'✓ Не сегодня':'Не сегодня';
-        if (redraw) update();
+        if (redraw) {filter.refresh();update();}
       }
       refresh(false);
       return h('div',{class:'attendance-row'},mark,toggle);
     }): [muted('В выбранном классе пока нет учеников.')]));
+    filter.bind(students,attendance.children);
     update();
   }
   function plannedTime(bank) {
@@ -235,15 +247,15 @@ export function setupPage(db,data,banks,loadError) {
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{
           roster=classes.find((c)=>c.id===id);
           held.clear();
+          filter.reset();
           rotation.reset(roster);
           nameMode.value='number';
           attendanceRows(true);
         })):link('Создать класс','./classes.html'),field('Дата',date)),rotation.node,quick),
       card(h('h2',{},'Банк билетов'),picker.node,description),
-      card(h('div',{class:'row between'},h('div',{},h('h2',{},'Присутствуют ',selected),heldText),row(
-          btn('Отметить всех',()=>attendanceRows(true),'quiet'),btn('Снять отметки',()=>{present.clear();held.clear();attendanceRows();},'quiet'))),
+      card(h('div',{class:'row between'},h('div',{},h('h2',{},'Присутствуют ',selected),heldText),row(all,none)),
         h('p',{class:'small muted'},'Снимите галочку у отсутствующих. «Не сегодня» — ученик присутствует, но в очередь не попадёт.'),
-        attendance),
+        filter.node,attendance),
       card(h('h2',{},'Название и регламент'),field('Название проверочной',title),
         h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
         field('Имя на проекторе',nameMode)),muted('Очередь формируется при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),

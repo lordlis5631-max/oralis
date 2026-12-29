@@ -80,7 +80,7 @@ export function historyPage(db,data,id) {
   let writing=false;
   const root=h('div',{class:'stack'});
   const error=h('div',{'aria-live':'polite'});
-  const search=input('',{type:'search',placeholder:'Введите часть имени'});
+  const search=input('',{type:'search',placeholder:'Фамилия, имя или №'});
   const period=select([['all','Вся проверочная'],['graded','Только с оценками'],['today','Сегодня'],
     ...(segment(s)?[['latest','Последний отрезок']]:[]),['date','Выбрать дату']],'all',drawRows,{id:'grade-period'});
   const date=input(today(),{type:'date',id:'grade-date',oninput:drawRows});
@@ -228,7 +228,7 @@ export function historyPage(db,data,id) {
         muted('Опрошено '+m.checked+' из '+m.present+' · Средняя отметка '+fmt(m.mean)),
       card(h('div',{class:'row between'},h('h2',{},'Ведомость'),density),
       !compact&&exports,
-      h('div',{class:'grid history-filters'},field('Поиск по ФИ',search),
+      h('div',{class:'grid history-filters'},field('Поиск ученика',search),
         field('Порядок',select([['name','По алфавиту'],['call','По порядку вызова']],order,(value)=>{order=value;drawRows();})),
         field('Показать',period),dayField),selection,
       table,compact&&h('details',{},h('summary',{},'Экспорт и банк для ключей'),exports)),

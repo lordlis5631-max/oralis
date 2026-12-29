@@ -6,7 +6,7 @@ import {sortNames} from './roster.js';
 import {labels} from './ui.js';
 import {combineBanks,sealBank} from './bank.js';
 import {chapterRange,sessionContext} from './bank-context.js';
-import {numberStudents,studentLabels} from './student-names.js';
+import {numberStudents,studentLabels,studentMatch} from './student-names.js';
 import {assertBackup,checkSession,indexed,natural,normalizeLegacySession,time,validRoster} from './session-validation.js';
 
 export function calculate(s) {
@@ -59,8 +59,7 @@ export function rowsFor(s,bank,order='name',query='',period='all') {
   const students=numberStudents(s.classSnapshot.students);
   const names=studentLabels(students,'full',{includeShortMatches:true});
   const positions=callPositions(s);
-  const needle=query.trim().toLocaleLowerCase('ru');
-  return students.filter((p)=>p.fullName.toLocaleLowerCase('ru').includes(needle))
+  return students.filter(studentMatch(query))
     .sort(order==='name'?sortNames:(a,b)=>(positions.get(a.id)??Infinity)-(positions.get(b.id)??Infinity)||sortNames(a,b))
     .map((student)=>{
       const attempts=s.attempts.filter((a)=>a.studentId===student.id);

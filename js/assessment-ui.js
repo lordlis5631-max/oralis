@@ -6,7 +6,8 @@ import {currentAttempt,lastGrade,canContinue,causes,transition,uid} from './sess
 import {projector,neutral,privacyWarning} from './projector.js';
 import {tick,readClock,clockText} from './timer.js';
 import {backup,download} from './results.js';
-import {studentLabels} from './student-names.js';
+import {studentLabels,numberStudents} from './student-names.js';
+import {studentFilter,menuGroups} from './student-filter.js';
 import {lockButton} from './security-ui.js';
 
 const debounce=420;
@@ -110,7 +111,17 @@ export async function assessmentPage(root,db,initial,bank,security) {
         btn('Перезагрузить',()=>location.reload())));
       return;
     }
-    if (view==='admin') {mount(menu());return;}
+    if (view==='admin') {
+      const previous=root.querySelector('.list');
+      const scroll=window.scrollY,inside=previous?.scrollTop;
+      mount(menu());
+      if (previous) {
+        root.querySelector('.list').scrollTop=inside;
+        window.scrollTo(0,scroll);
+      }
+      return;
+    }
+    menuSearch={};
     if (s.blocked && !['saved','gate','blank'].includes(view) && canContinue(s)) view='exhausted';
     if (runningClock(s)&&remainingTime(s)!==null) {
       budget=h('span',{class:'lesson-clock numeric'});
@@ -275,9 +286,12 @@ export async function assessmentPage(root,db,initial,bank,security) {
     modal(caption,muted(type==='cancelled'?'Сеанс останется в истории со статусом «Отменена».':'Оставшиеся ученики сохранятся без отметок.'),(close)=>
       btn(caption,()=>{close();void act({type,reason:'Решение учителя'},'done');},type==='cancelled'?'danger':'primary'));
   }
+  let menuSearch={};
   function menu() {
     const a=currentAttempt(s);
-    const list=s.classSnapshot.students;
+    const list=numberStudents(s.classSnapshot.students);
+    const filter=studentFilter({groups:menuGroups,state:menuSearch,
+      status:id=>s.queue.includes(id)?'waiting':s.attendance[id]});
     const names=studentLabels(list,'full',{includeShortMatches:true});
     const actions=h('div',{'data-error':''});
     const rows=h('div',{class:'list'},list.map((p)=>{
@@ -287,6 +301,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
           ['waiting','deferred','answering'].includes(state)&&!s.correction&&btn('Ушёл',()=>act({type:'leave',studentId:p.id},'admin'),'quiet'),
           ['absent','left_ungraded','today'].includes(state)&&btn('Добавить в очередь',()=>act({type:'arrive',studentId:p.id},'admin'),'quiet')));
     }));
+    filter.bind(list,rows.children);
     const correction=s.correction && card(h('h2',{},'Исправление оценки'),
       h('strong',{},names.get(s.currentStudentId)),
       row(muted('Прежняя отметка — '+s.correction.prior),
@@ -314,7 +329,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
             btn('Отложить ответ',()=>act({type:'defer'},'admin')))),
         card(h('h2',{},'Дополнительное время'),field('Секунды',seconds),field('Обоснование',reason),
           btn('Добавить время',()=>act({type:'extra',seconds:seconds.valueAsNumber,reason:reason.value},'admin')))),
-      card(h('h2',{},'Посещаемость и очередь'),rows));
+      card(h('h2',{},'Посещаемость и очередь'),filter.node,rows));
   }
   async function replacePaused(reason) { await act({type:'replace',reason,fromPause:true},'ticket'); }
   function hotkey(event) {

@@ -198,3 +198,11 @@ kbd {padding:2px 6px;border:1px solid var(--border);border-radius:5px;background
   .attendance-row {padding-inline:0;gap:4px}
   .attendance-row .button {min-width:104px;padding-inline:3px}
 }
+
+/* Поиск по составу класса */
+.student-filter {display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-width:0}
+.student-filter input {flex:1 1 200px}
+.student-filter select {flex:0 1 196px}
+.student-filter p {flex-basis:100%}
+.student-filter input::placeholder {color:var(--text-secondary);opacity:1}
+@media(max-width:500px) {.student-filter select {flex-basis:100%}}

@@ -27,3 +27,17 @@ export function studentLabels(students,mode='full',{includeShortMatches=false}={
       name+(ambiguous?' · № '+student.number:'')];
   }));
 }
+
+// Номер в списке стабилен даже после сортировки и архивации одноклассников.
+const searchKey=value=>nameKey(value).replaceAll('ё','е');
+export function studentMatch(query) {
+  const text=searchKey(query);
+  if (!text) return ()=>true;
+  const numeric=/^(?:№\s*)?(\d+)$/.exec(text);
+  if (numeric) return student=>student.number===Number(numeric[1]);
+  const words=text.split(' ');
+  return student=>{
+    const name=searchKey(student.fullName+' '+(student.displayName??''));
+    return words.every(word=>name.includes(word));
+  };
+}
