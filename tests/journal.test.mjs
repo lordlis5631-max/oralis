@@ -69,6 +69,17 @@ test('J03 · Сверка старых дат, повторные правки, 
   eq(first(correct(synced,3)).status,'changed');
   eq(first(correct(work(),5)).status,'pending');
 });
+test('J11 · Отмена последней оценки, возврат и повторное оценивание незавершённой работы',()=>{
+  const s=work('test','unfinished');
+  const last=s=>journalEntries(s).find(e=>e.student.id==='s2');
+  const undo=act(setTransferred(s,last(s),true),'undo');
+  eq(last(undo),undefined);
+  eq(last(act(undo,'restoreGrade')).status,'done');
+  const revised=act(undo,'correct',{studentId:'s2',grade:2,reason:'Проверка'});
+  eq(last(revised).status,'changed');
+  eq(last(revised).previous.grade,5);
+});
+
 test('J04 · Старые и новые JSON, отказ при ложной или двойной пометке',async()=>{
   for(const s of [work(),mark(work()),correct(mark(work()),4)]){
     const copy=await backup({sessions:[s],classes:[],banks:[bank]});

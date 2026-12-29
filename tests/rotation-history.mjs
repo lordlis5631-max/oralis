@@ -83,5 +83,17 @@ await isolated(async(chrome,base)=>{
   assert.deepEqual(p.issues,[]);
   console.log('PASS R08: 35 строк сводки сверены с независимым подсчётом 300 оценок класса, в истории 61 из 301');
   console.log('PASS длинная история офлайн · 5 классов по 35 · 300 завершённых работ · 1500 оценок · 34 в новой очереди · все 301 сеанс совпали после чтения JSON v5');
+  await p.goto(base+'history.html?journal=1');
+  await p.value('#journal-date','2024-02-29');
+  assert.equal(await p.eval(()=>document.querySelectorAll('.journal-row').length),25);
+  assert.equal(await p.eval(()=>document.querySelectorAll('.journal-work').length),5);
+  await p.value('#journal-class',expected.selected);
+  assert.equal(await p.eval(()=>document.querySelectorAll('.journal-row').length),5);
+  await p.eval(()=>document.querySelector('.journal-row input').click());
+  await until(()=>p.eval(()=>document.body.innerText.includes('Перенесено 1 из 5')),'перенос в длинной истории');
+  await p.value('#journal-mode','pending');
+  assert.equal(await p.eval(()=>document.querySelectorAll('.journal-row').length),4);
+  assert.deepEqual(p.issues,[]);
+  console.log('PASS J10: 29 февраля в длинной истории · 25 из 1500 отметок, 5 классов, флажок и фильтр офлайн');
   await p.close();
 });

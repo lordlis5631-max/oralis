@@ -5,6 +5,7 @@ import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
 import {segment,countSegment,lessonProgress,deliveryText} from './lesson.js';
 import {lessonFields,historyClasses,filterHistory,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
+import {journalPage,correctionNotice} from './journal-ui.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
 const describe=(context)=>contextCaption(context)+' · v'+context.version+' · '+context.reading+' + '+context.answer+' с';
@@ -26,6 +27,11 @@ function actionMenu(label,...actions) {
     h('div',{class:'result-actions-list'},actions));
 }
 
+function transferWarning(session,studentId) {
+  const marked=session.results.some(r=>r.inJournal&&(!studentId||r.studentId===studentId));
+  return marked&&notice('Перенос в журнал уже отмечен. Изменения в электронный журнал нужно внести вручную.');
+}
+
 function confirmSessionDeletion(db,session,after) {
   const title=session.classSnapshot.name+' · '+session.title+' · '+formatDate(session.date);
   const message=h('div',{'aria-live':'polite'});
@@ -43,7 +49,7 @@ function confirmSessionDeletion(db,session,after) {
     } catch (e) {message.replaceChildren(notice(e.message,'danger'));}
     finally {confirm.disabled=false;}
   },'danger');
-  const dialog=modal('Удалить проверочную?',h('div',{class:'stack'},h('strong',{},title),
+  const dialog=modal('Удалить проверочную?',h('div',{class:'stack'},h('strong',{},title),transferWarning(session),
     muted('Будут удалены ведомость, оценки и попытки этой проверочной. Действие необратимо.'),message),()=>confirm);
 }
 
@@ -56,6 +62,7 @@ const fmt=(value,format=number)=>value===null?empty:format.format(value);
 function archive(db,data) {
   let entries=data.sessions;
   const listing=card();
+  const corrections=h('div');
   const status=h('div',{'aria-live':'polite'});
   const banks=new Map(data.banks.map(bank=>[bank.key,bank]));
   const subjectOf=s=>banks.get(s.bankKey)?.subject??sessionContext(s).subject;
@@ -98,19 +105,28 @@ function archive(db,data) {
     listing.replaceChildren(matches.length?historyList(matches,data.banks,remove):
       muted(active?'По выбранным условиям проверочных нет.':'Проверочных пока нет.'));
   }
+  function warnings() {
+    const alert=correctionNotice(entries);
+    corrections.hidden=!alert;
+    corrections.replaceChildren(...(alert?[alert]:[]));
+  }
   function remove(session) {
     confirmSessionDeletion(db,session,id=>{
       entries=entries.filter(item=>item.id!==id);
+      warnings();
       draw();
       status.replaceChildren(notice('Проверочная удалена из истории.','success'));
     });
   }
   draw();
-  return [heading('История проверочных','Архив',link('Новая проверочная','./assessment.html','primary')),
-    filters,status,listing];
+  warnings();
+  return [heading('История проверочных','Архив',link('Для журнала','./history.html?journal=1'),link('Новая проверочная','./assessment.html','primary')),
+    corrections,filters,status,listing];
 }
 
 export function historyPage(db,data,id) {
+  const journal=new URLSearchParams(location.search).get('journal');
+  if (!id&&journal) return journalPage(db,data,journal==='changes');
   let s=data.sessions.find((item)=>item.id===id);
   if (!s) return archive(db,data);
   const bank=data.banks.find((b)=>b.key===s.bankKey);
@@ -191,7 +207,7 @@ export function historyPage(db,data,id) {
     const title=purge?'Удалить индивидуальный результат?':'Аннулировать ответ?';
     const pupil=s.classSnapshot.name+' · '+s.title+' · '+formatDate(s.date)+' · '+rowData.name;
     const message=h('div',{'aria-live':'polite'});
-    modal(title,h('div',{class:'stack'},h('strong',{},pupil),muted(purge?
+    modal(title,h('div',{class:'stack'},h('strong',{},pupil),transferWarning(s,rowData.student.id),muted(purge?
       'В этой проверочной будут удалены отметки, все попытки ученика и связанные записи. Действие необратимо.':
       'Отметка перестанет учитываться в ведомости и статистике. История попытки сохранится.'),message),(close)=>
       btn(purge?'Удалить результат окончательно':'Подтвердить аннулирование',()=>
@@ -212,7 +228,7 @@ export function historyPage(db,data,id) {
     const message=h('div');
     modal('Исправить отметку',h('div',{class:'stack'},h('strong',{},rowData.name),
       muted('Текущая отметка '+rowData.result.grade+'. Изменение сохранится в истории.'),
-      field('Новая отметка',selected),field('Причина',reason),message),(close)=>
+      transferWarning(s,rowData.student.id),field('Новая отметка',selected),field('Причина',reason),message),(close)=>
         btn('Подтвердить изменение',()=>updateResult({type:'correct',studentId:rowData.student.id,
           grade:+selected.value,reason:reason.value},close,message,'Отметка изменена.'),'primary'));
   }
@@ -259,6 +275,7 @@ export function historyPage(db,data,id) {
       canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html'),
       actionMenu('Проверочная '+s.title,btn('Удалить проверочную',()=>confirmSessionDeletion(db,s,()=>location.assign('./history.html')),'danger'))),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
+      correctionNotice([s])??'',
       s.correction&&notice('Исправление не закончено. Продолжите проверочную, чтобы вернуть или изменить отметку.'),
       !compact?h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),

@@ -14,6 +14,7 @@ import {oge9Browser} from './oge9-browser.mjs';
 import {nnBrowser} from './nn-browser.mjs';
 import {securityBrowser} from './security-browser.mjs';
 import {rotationBrowser} from './rotation-browser.mjs';
+import {journalBrowser} from './journal-browser.mjs';
 import {coverageBrowser} from './coverage-browser.mjs';
 import {classroomBrowser} from './classroom-browser.mjs';
 import {lessonBrowser} from './lesson-browser.mjs';
@@ -508,6 +509,7 @@ async function layout(chrome,base,context) {
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   await mkdir(screenshots,{recursive:true});
+  if (process.argv.includes('--journal')) return journalBrowser(chrome,base,screenshots);
   if (process.argv.includes('--coverage')) return coverageBrowser(chrome,base,screenshots);
   if (process.argv.includes('--classroom')) return classroomBrowser(chrome,temp,screenshots);
   if (process.argv.includes('--rotation')) return rotationBrowser(chrome,base,screenshots);
@@ -568,5 +570,6 @@ await isolated(async (chrome,base,temp)=>{
   await rotationBrowser(chrome,base,screenshots);
   await classroomBrowser(chrome,temp,screenshots);
   await coverageBrowser(chrome,base,screenshots);
+  await journalBrowser(chrome,base,screenshots);
 });
 

@@ -181,7 +181,7 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-const withDistribution=version=>['1.3.0','1.3.1'].includes(version);
+const withDistribution=version=>['1.3.0','1.3.1','1.3.2'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
   return page.eval(async ({includeActive,bankId,rotation})=>{
@@ -500,7 +500,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после '+previous.version);
     }
-    if (previous.version==='1.3.1') {
+    if (['1.3.1','1.3.2'].includes(previous.version)) {
       await next.click('Управление');
       await next.click('Меню учителя');
       await contains(next,'Открыть меню учителя');
@@ -524,7 +524,30 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('#history-from','2026-12-07');
       await next.value('#history-to','2026-12-07');
       assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
-      console.log('PASS R09: новые фильтры и сводка после перехода с 1.3.1 офлайн, активный ответ отличён от завершённого');
+      if(previous.version==='1.3.2'){
+        await next.goto(base+'history.html?journal=1',true,false);
+        const day=await next.eval(async ts=>(await import('./js/rotation.js')).responseDate(ts),
+          priorData.sessions.find(s=>s.id===ids.closed).attempts[0].endedAt);
+        await next.value('#journal-date',day);
+        const q='.journal-work a[href$="'+ids.closed+'"]';
+        assert.equal(await next.eval(()=>document.querySelectorAll('.journal-row :checked').length),0);
+        await next.eval(q=>document.querySelector(q).closest('section').querySelector('input').click(),q);
+        await until(()=>next.eval(()=>document.querySelectorAll('.journal-row :checked').length===1),'перенос после обновления');
+        await next.goto(base+'history.html?journal=1',true,false);
+        await next.value('#journal-date',day);
+        assert.equal(await next.eval(()=>document.querySelectorAll('.journal-row :checked').length),1);
+        const closed=(await readData(next)).sessions.find(s=>s.id===ids.closed);
+        assert.equal(closed.results.filter(r=>r.inJournal).length,1);
+        closed.revision--;
+        for(const result of closed.results) delete result.inJournal;
+        delete closed.lastOperation;
+        const original=structuredClone(priorData.sessions.find(s=>s.id===ids.closed));
+        delete original.lastOperation;
+        assert.deepEqual(closed,original);
+        await screenshot(next,'70-upgrade');
+        console.log('PASS J09: прежние отметки 1.3.2 без флажков, перенос офлайн и повторное открытие, исходная работа сохранена');
+      }
+      console.log('PASS R09: новые фильтры и сводка после перехода с '+previous.version+' офлайн, активный ответ отличён от завершённого');
     }
     assert.deepEqual(next.issues,[]);
   } finally {
@@ -569,7 +592,8 @@ try {
       {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'},
       {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'},
       {version:'1.3.0',revision:'e446cae2918902bd631279e560a9a15d001b4eec',bankVersion:'2.1.0'},
-      {version:'1.3.1',revision:'3b420bbceb326f12b6398869b614e922a2bc06d6',bankVersion:'2.1.0'}
+      {version:'1.3.1',revision:'3b420bbceb326f12b6398869b614e922a2bc06d6',bankVersion:'2.1.0'},
+      {version:'1.3.2',revision:'08c86d4bc8da14fedeb5a3e82aef838556191e82',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);
