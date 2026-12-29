@@ -1,5 +1,5 @@
 import {isLive} from './session.js';
-import {setTransferred} from './journal.js';
+import {setTransferred,undoTransfer,validDay} from './journal.js';
 import {combineBanks,sealBank} from './bank.js';
 import {numberStudents} from './student-names.js';
 import {checkSession} from './session-validation.js';
@@ -111,13 +111,43 @@ export async function saveSession(db,next,expected,bank,rosterRevision,history) 
     return next;
   });
 }
-export function saveTransfer(db,entry,checked) {
+// Рабочие предпочтения относятся только к этому профилю браузера.
+export function trackingStart(db,day,replace=false) {
+  if (!validDay(day)) throw new Error('Укажите корректную дату начала учёта.');
+  return run(db,[],true,async (_,meta)=>{
+    const since=await request(meta.get('journalSince'));
+    if (!replace&&validDay(since)) return since;
+    await request(meta.put(day,'journalSince'));
+    return day;
+  });
+}
+
+export function lastBackup(db) {
+  return run(db,[],false,(_,meta)=>request(meta.get('backupIndex')));
+}
+
+export function rememberBackup(db,index) {
+  return run(db,[],true,async (_,meta)=>{
+    const saved=await request(meta.get('backupIndex'));
+    if (!saved||saved.at<=index.at) await request(meta.put(index,'backupIndex'));
+  });
+}
+
+function updateTransfer(db,entry,apply) {
   return run(db,['sessions'],true,async ({sessions})=>{
     const current=await request(sessions.get(entry.session.id));
-    const next=setTransferred(current,entry,checked);
+    const next=apply(current);
     if (next!==current) await request(sessions.put(next));
     return next;
   });
+}
+
+export function saveTransfer(db,entry,checked) {
+  return updateTransfer(db,entry,current=>setTransferred(current,entry,checked));
+}
+
+export function undoLastTransfer(db,entry,priorId) {
+  return updateTransfer(db,entry,current=>undoTransfer(current,entry,priorId));
 }
 
 export function deleteRosterData(db,{classId,studentId,mode,revision}) {
@@ -154,6 +184,8 @@ export async function clearLocalData(db) {
   const next=await run(db,storeNames,true,async (stores,meta,generation)=>{
     for (const name of storeNames) await request(stores[name].clear());
     for (const [index,name] of defaults.entries()) await request(stores.classes.add(defaultClass(name,index)));
+    await request(meta.delete('journalSince'));
+    await request(meta.delete('backupIndex'));
     await request(meta.put(generation+1,'generation'));
     return generation+1;
   });

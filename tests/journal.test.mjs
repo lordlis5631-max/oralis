@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createSession,transition} from '../js/session.js';
 import {checkSession} from '../js/session-validation.js';
 import {calculate,tables,backup,parseBackup} from '../js/results.js';
-import {journalEntries,journalSelection,setTransferred} from '../js/journal.js';
+import {backupIndex,backupStatus} from '../js/backup-status.js';
+import {journalEntries,journalSelection,setTransferred,undoTransfer,daySummary,adjacentDays,validDay} from '../js/journal.js';
 import {bankFixture} from './literature-fixtures.mjs';
 
 const bank=(await bankFixture('ru-8-oge-2')).bank;
@@ -100,4 +101,77 @@ test('J05 · Не записывать в активную, удалённую �
   for(const other of [undefined,work(),mark(s),correct(s,4),act(s,'purgeResult',{studentId:'s0'})])
     assert.throws(()=>setTransferred(other,e,true),/изменилась/);
   assert.throws(()=>setTransferred(s,{...e,day:''},true),/изменилась/);
+});
+
+const tomorrow='2026-12-11';
+const period={mode:'period',from:date,to:tomorrow};
+test('K01 · Включительные границы, пропуски, фильтр периода и исправления',()=>{
+  const a=mark(work()),b=correct(mark(work('b')),5);
+  const entries=[a,b].flatMap(journalEntries);
+  eq(journalSelection(entries,period).rows.length,5);
+  const one=journalSelection(entries,{...period,to:date});
+  eq([one.total,one.done,one.rows[0].status],[2,1,'changed']);
+  eq(journalSelection(entries,{...period,classId:'test'}).rows.length,2);
+  eq(journalSelection(entries,{...period,from:tomorrow}).rows.length,4);
+  eq(journalSelection(entries,{...period,from:'2026-12-12'}).invalid,true);
+  for(const from of ['','2025-02-29','2026-04-31','invalid',null]){
+    eq(journalSelection(entries,{...period,from}).rows,[]);
+    eq(validDay(from),false);
+  }
+  assert.ok(validDay('2024-02-29'));
+  eq(journalSelection(entries,{...period,from:tomorrow,mode:'changed'}).rows,[first(b)]);
+});
+test('K02 · Сводка дня, несколько работ одного класса, начало учёта и отмена',()=>{
+  const a=work(),b=work('b'),c=work('test','unfinished');
+  const sessions=[mark(a),b,c,work('b','cancelled')];
+  eq(daySummary(sessions,tomorrow,date),{works:3,classes:2,total:6,done:0,earlier:2});
+  eq(daySummary(sessions,date,date),{works:3,classes:2,total:3,done:1,earlier:0});
+  eq(daySummary(sessions,tomorrow,tomorrow).earlier,0);
+  eq(daySummary([act(a,'annulResult',{studentId:'s0'})],date,date).total,0);
+  eq(daySummary([],date,date),{works:0,classes:0,total:0,done:0,earlier:0});
+});
+test('K03 · Стрелки пропускают дни без оценок, учитывают класс, обе границы',()=>{
+  const earlier='2026-11-26',later='2027-01-29';
+  const entries=[{...first(work()),day:earlier},first(work('b')),{...first(work()),day:later}];
+  eq(adjacentDays(entries,tomorrow,''),{before:date,after:later});
+  eq(adjacentDays(entries,tomorrow,'test'),{before:earlier,after:later});
+  eq(adjacentDays(entries,date,'b'),{before:'',after:''});
+  eq(adjacentDays(entries,earlier,''),{before:'',after:date});
+  eq(adjacentDays(entries,'',''),{before:'',after:''});
+});
+test('K04 · Отмена переноса возвращает именно прежнюю редакцию, защищена от устаревших данных',()=>{
+  for (const initial of [work(),correct(mark(work()),4)]) {
+    const saved=mark(initial);
+    const previous=first(initial).previous?.id;
+    const undone=undoTransfer(saved,first(saved),previous);
+    eq(undone,{...initial,revision:initial.revision+2});
+    checkSession(undone,bank);
+    assert.throws(()=>undoTransfer(undone,first(saved),previous),/изменилась/);
+    assert.throws(()=>undoTransfer(correct(saved,5),first(saved),previous),/изменилась/);
+    assert.throws(()=>undoTransfer(saved,first(saved),'missing'),/прежняя/);
+    assert.throws(()=>undoTransfer(undefined,first(saved),previous),/изменилась/);
+  }
+});
+const dataset=(...sessions)=>({sessions,classes:[],banks:[]});
+test('K05 · Одну правку считают один раз, флажки отдельно, удаление и отмена',()=>{
+  const a=work(),b=work('b'),prior=backupIndex(dataset(a,b),start);
+  const changed=mark(correct(correct(a,4),5));
+  let status=backupStatus(dataset(changed,act(b,'annulResult',{studentId:'s0'}),work()),structuredClone(prior),start+10);
+  eq(status,{at:start,added:3,edited:1,removed:1,transfers:1,dirty:true,remind:false});
+  eq(backupStatus(dataset(mark(a),b),prior).edited,0);
+  eq(backupStatus(dataset(act(a,'purgeResult',{studentId:'s0'})),prior).removed,4);
+  eq(backupStatus(dataset(a),backupIndex(dataset(changed),start)).edited,1);
+  eq(backupStatus(dataset(),null).remind,false);
+  eq(backupStatus(dataset(a),null).remind,true);
+  const stored=JSON.stringify([...prior.rows]);
+  for(const privateText of ['Тест','fullName','grade','studentId'])assert.ok(!stored.includes(privateText));
+});
+test('K06 · Ровно семь дней, без изменений и во время опроса напоминание скрыто',()=>{
+  const a=work(),prior=backupIndex(dataset(a),start),deadline=start+7*86400000;
+  eq(backupStatus(dataset(a),prior,deadline).dirty,false);
+  eq(backupStatus(dataset(a),prior,deadline).remind,false);
+  eq(backupStatus(dataset(mark(a)),prior,deadline-1).remind,false);
+  eq(backupStatus(dataset(mark(a)),prior,deadline).remind,true);
+  eq(backupStatus(dataset(work('x','stopped')),prior,deadline).remind,false);
+  eq(backupStatus({...dataset(a),classes:[{id:'c',revision:1,students:[]}]},prior,deadline).remind,true);
 });
