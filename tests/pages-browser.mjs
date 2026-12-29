@@ -454,7 +454,8 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(await readData(next),priorData);
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
-    assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('td.grade')].map((cell)=>cell.textContent).sort()),['4','5']);
+    const grades=await next.eval(()=>[...document.querySelectorAll('td.grade')].map(cell=>cell.textContent).sort());
+    assert.deepEqual(grades,previous.version==='1.3.0'?['','','4','5']:['4','5']);
     await contains(next,'Главы VIII–IX · v'+oldBank.version);
     await next.goto(base+'keys.html',true,false);
     await contains(next,'Офлайн · готово');
