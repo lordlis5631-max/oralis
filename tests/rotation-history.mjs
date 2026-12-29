@@ -123,5 +123,24 @@ await isolated(async(chrome,base)=>{
   assert.equal(await p.eval(()=>document.querySelector('#journal-date').value),'2024-02-28');
   assert.deepEqual(p.issues,[]);
   console.log('PASS K12: период 60 дней, 1500 результатов, 1499 неперенесённых, видимость панели и фокуса в середине списка, перенос, отмена и переход даты');
+  await p.goto(base+'classes.html');
+  const first=await p.eval(()=>document.querySelector('.roster-layout [aria-pressed=true]').textContent);
+  const sample=await p.eval(async()=>{
+    const {openStorage,readAll}=await import('./js/storage.js');
+    const db=await openStorage(),{classes}=await readAll(db,['classes']);db.close();
+    return classes.map(c=>({label:c.name+' · '+c.students.length,ids:c.students.map(s=>s.id)}));
+  });
+  const ids=sample.find(c=>c.label===first).ids;
+  const index=ids.reduce((best,id,i)=>expected.counts[id]>expected.counts[ids[best]]?i:best,0);
+  const size=expected.counts[ids[index]];
+  assert.ok(size>12);
+  await p.eval(index=>document.querySelectorAll('.student-name')[index].click(),index);
+  await until(()=>p.eval(()=>!!document.querySelector('.student-overview')),'карточка в длинной истории');
+  assert.equal(await p.eval(()=>document.querySelectorAll('.student-answer').length),12);
+  while(await p.eval(()=>!!document.querySelector('.student-timeline button'))) await p.click('Показать ещё');
+  assert.equal(await p.eval(()=>document.querySelectorAll('.student-answer').length),size);
+  assert.equal(await p.eval(()=>document.querySelector('.student-overview strong').textContent),'4');
+  assert.deepEqual(p.issues,[]);
+  console.log('PASS P10: индивидуальная история из 1500 оценок, все '+size+' ответов совпали с независимым подсчётом, показ порциями офлайн');
   await p.close();
 });

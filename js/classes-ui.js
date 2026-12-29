@@ -6,6 +6,7 @@ import {xlsx,readWorkbook,workbookRows} from './workbook.js';
 import {download} from './results.js';
 import {downloadBackup} from './backup-ui.js';
 import {numberStudents} from './student-names.js';
+import {studentButton} from './student-history-ui.js';
 import {studentFilter} from './student-filter.js';
 
 export function classesPage(db,initial) {
@@ -233,7 +234,7 @@ export function classesPage(db,initial) {
             btn(roster.archived?'Вернуть класс':'Архивировать класс',()=>save({...roster,archived:!roster.archived})),
             btn('Удалить класс',()=>confirmDeletion(roster),'danger')),
           filter.node,students.length?h('div',{class:'table-scroll'},h('table',{},h('thead',{},h('tr',{},h('th',{scope:'col'},'№'),h('th',{scope:'col'},'ФИ'),h('th',{scope:'col'},'Действия'))),
-            h('tbody',{},students.map((p)=>h('tr',{},h('td',{class:'numeric'},p.number),h('td',{},p.fullName,p.displayName&&h('div',{class:'muted small'},p.displayName),
+            h('tbody',{},students.map((p)=>h('tr',{},h('td',{class:'numeric'},p.number),h('td',{},studentButton(db,roster.id,roster.name,p),p.displayName&&h('div',{class:'muted small'},p.displayName),
               !p.active&&h('span',{class:'pill'},'Архив')),h('td',{},row(
                 btn('Правка',()=>editStudent(roster,p),'quiet'),
                 p.active&&btn('↑',()=>move(roster,p,-1),'quiet',{'data-move':'up','aria-label':'Выше '+p.fullName}),

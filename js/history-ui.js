@@ -5,6 +5,7 @@ import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
 import {segment,countSegment,lessonProgress,deliveryText} from './lesson.js';
 import {lessonFields,historyClasses,filterHistory,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
+import {studentButton} from './student-history-ui.js';
 import {journalPage,correctionNotice} from './journal-ui.js';
 import {xlsx,writeWorkbook} from './workbook.js';
 
@@ -173,11 +174,12 @@ export function historyPage(db,data,id) {
               e.type==='undo'?'Отмена отметки '+e.prior:e.prior+' → '+e.value+' · '+e.reason)),
           s.state!=='completed'&&r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
         const mark=h('td',{class:'grade'},prior?btn('Восстановить',()=>restore(r,prior),'quiet'):r.result?.grade??'');
+        const person=studentButton(db,s.classId,s.classSnapshot.name,r.student,r.name);
         const rowProps={'data-result-row':r.student.id};
         return compact?
-          h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},r.name),
+          h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},person),
             h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details,actions)),mark):
-          h('tr',rowProps,h('td',{},r.name),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
+          h('tr',rowProps,h('td',{},person),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
             h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details,actions));
       }))));
     if (!rows.length) table.append(muted(period.value==='date'&&!date.value?'Выберите дату ответа.':'По запросу ничего не найдено.'));
