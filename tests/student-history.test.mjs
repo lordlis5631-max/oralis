@@ -79,3 +79,54 @@ test('P05 · Последние пять отметок показаны по п
   eq(view.topics[0].recent,[3,4,5,5,5]);eq(view.mean,4);eq(view.topics[0].count,6);
   eq(view.answers[0].day,'2026-01-19');
 });
+
+const day=i=>'2026-01-'+String(i+1).padStart(2,'0');
+const series=grades=>grades.map((grade,i)=>({grade,day:day(i),bankId:'b',subject:'Тест'})).reverse();
+const topic=(grades,options={},today=day(10))=>studentSummary(series(grades),options,today).topics[0];
+
+test('M01 · Направление по соседним оценкам, повторы, разворот и недостаток данных',()=>{
+  for (const [grades,trend] of [
+    [[2],'few'],[[5,2],'few'],[[2,2],'few'],[[4,4,4],'steady'],[[3,4,4,5],'up'],
+    [[4,3,3],'down'],[[5,2,5],'mixed'],[[4,5,4,5],'mixed'],[[5,4,4],'down']
+  ]) eq(topic(grades).trend,trend);
+  eq(studentSummary([]).topics,[]);
+});
+test('M02 · Подсказка после двух низких отметок или падения на два балла, без штрафа за давность',()=>{
+  for(const grades of [[4,3,3],[2,2,2],[3,5,3],[5,4,2]]) eq(topic(grades).review,true);
+  for(const grades of [[3,3],[2,2,4],[5,4,3],[5,5,4],[4,5,5]]) eq(topic(grades).review,false);
+  const past=topic([4,3,3],{},'2027-01-03');
+  eq([past.mean,past.age,past.trend],[10/3,365,'down']);
+  eq(topic([4,3,3],{to:day(2)},day(2)).review,true);
+});
+test('M03 · Пять последних и весь период, пересчёт на границах, отсутствие рекомендаций для прошлого периода',()=>{
+  const grades=[5,2,2,3,4,5],all=topic(grades);
+  eq([all.count,all.mean,all.trend,all.lastDay,all.age],[6,3.5,'up',day(5),5]);
+  const past=topic(grades,{to:day(2)});
+  eq([past.mean,past.trend,past.lastDay,past.age,past.review],[3,'down',day(2),null,false]);
+  eq(topic(grades,{from:day(3),to:day(4)}).trend,'few');
+  eq(topic(grades,{from:day(3)}).mean,4);
+});
+test('M04 · Местные даты, високосный день, переход часов, будущая и неизвестная дата',()=>{
+  for(const [last,today,age] of [
+    ['2024-02-28','2024-03-01',2],['2026-03-08','2026-03-09',1],['2026-11-01','2026-11-02',1],
+    ['2026-01-01','2026-01-01',0],['2026-12-31','2027-01-01',1],['2026-01-02','2026-01-01',null],
+    ['','2026-01-01',null],['2025-02-29','2026-01-01',null]
+  ]) {
+    const rows=series([5,3,2]);rows[0].day=last;
+    const g=studentSummary(rows,{},today).topics[0];
+    eq([g.age,g.review],[age,age!==null]);
+  }
+});
+test('M05 · Исправление пересчитывает серию на исходную дату, отмена и удаление убирают сигнал',()=>{
+  const a=work(older,5),b=work(lit,3,'a',start+86400000),c=work(lit,4,'a',start+172800000,'unfinished');
+  const other=work(ru,2,'a',start+259200000);
+  const select=s=>studentSummary(history(other,b,a,s),{subject:lit.subject},'2026-01-20').topics[0];
+  const edited=step(step(c,'completed'),'correct',{studentId:'one',grade:2,reason:'Тест'},86400000*5);
+  eq([select(c).trend,select(c).review],['mixed',false]);
+  const g=select(edited);
+  eq([g.recent,g.trend,g.review,g.age],[[5,3,2],'down',true,4]);
+  for(const type of ['annulResult','purgeResult']){
+    const t=select(step(edited,type,{studentId:'one'}));
+    eq([t.recent,t.trend,t.age,t.review],[[5,3],'few',5,false]);
+  }
+});

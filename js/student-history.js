@@ -42,7 +42,26 @@ export function studentHistory({sessions,banks},classId,studentId) {
   return rows.sort((a,b)=>b.at-a.at);
 }
 
-export function studentSummary(rows,{subject,bankId,from,to}={}) {
+// Порядок тот же, что у видимых оценок: от ранней к последней.
+// Сравниваем соседние отметки, чтобы 5 → 2 → 5 не выглядело стабильностью.
+function topicStats(group,today,to) {
+  const {recent,lastDay}=group;
+  const historical=!!to&&to<today;
+  // На входе уже местные даты. Разность календарных дней не зависит от перехода часов.
+  const age=!historical&&validDay(lastDay)&&lastDay<=today ?
+    (Date.parse(today)-Date.parse(lastDay))/86400000:null;
+  let trend='few',review=false;
+  if (recent.length>=3) {
+    const up=recent.some((g,i)=>i>0&&g>recent[i-1]);
+    const down=recent.some((g,i)=>i>0&&g<recent[i-1]);
+    trend=up&&down?'mixed':up?'up':down?'down':'steady';
+    const [prior,last]=recent.slice(-2);
+    review=age!==null&&((prior<=3&&last<=3)||prior-last>=2);
+  }
+  return {...group,mean:group.sum/group.count,trend,review,age};
+}
+
+export function studentSummary(rows,{subject,bankId,from,to}={},today=responseDate(Date.now())) {
   if ((from&&!validDay(from))||(to&&!validDay(to))||(from&&to&&from>to)) return {invalid:true};
   const answers=[],other=[],groups=new Map();
   let sum=0,done=0;
@@ -56,7 +75,7 @@ export function studentSummary(rows,{subject,bankId,from,to}={}) {
     // Редакции одного банка объединяем, точную версию оставляем в строке ответа.
     let group=groups.get(row.bankId);
     if (!group) {
-      group={name:row.topic,bankId:row.bankId,count:0,sum:0,recent:[]};
+      group={name:row.topic,bankId:row.bankId,count:0,sum:0,recent:[],lastDay:row.day};
       groups.set(row.bankId,group);
     }
     group.count++;
@@ -64,5 +83,5 @@ export function studentSummary(rows,{subject,bankId,from,to}={}) {
     if (group.recent.length<5) group.recent.unshift(row.grade);
   }
   return {answers,other,done,mean:answers.length?sum/answers.length:null,
-    topics:Array.from(groups.values(),g=>({...g,mean:g.sum/g.count}))};
+    topics:Array.from(groups.values(),g=>topicStats(g,today,to))};
 }
