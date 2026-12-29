@@ -1,17 +1,65 @@
 import {h,btn,link,card,heading,field,input,select,notice,muted,modal,check} from './ui.js';
-import {readAll,importStorage,clearLocalData} from './storage.js';
+import {readAll,importStorage,clearLocalData,lastBackup,rememberBackup} from './storage.js';
 import {loadBanks} from './bank.js';
 import {backup,parseBackup,download} from './results.js';
 import {isLive} from './session.js';
+import {backupStatus,backupIndex} from './backup-status.js';
 
-export function backupPage(db) {
+// Браузер сообщает о запуске скачивания, но не подтверждает запись на диск.
+export async function downloadBackup(db,name='oralis-backup.json',beforeRestore=false) {
+  const at=Date.now();
+  const captured=await readAll(db);
+  if (beforeRestore&&captured.sessions.some(isLive))
+    throw new Error('Сначала завершите активную проверочную или сохраните её как незавершённую.');
+  const file=await backup(captured);
+  download(JSON.stringify(file,null,2),name,'application/json');
+  try {await rememberBackup(db,backupIndex(captured,at));}
+  catch {throw new Error('Файл сформирован, но дата копии не записана. Проверьте скачанный файл.');}
+  return captured;
+}
+
+const timestamp=at=>new Date(at).toLocaleString('ru',{day:'2-digit',month:'2-digit',year:'numeric',
+  hour:'2-digit',minute:'2-digit'});
+function describeCopy(status) {
+  const {at,dirty,added,edited,removed,transfers}=status;
+  if (!at) return 'Нет сведений о создании полной копии в этом браузере.';
+  const changes=['Новых оценок — '+added,'изменённых — '+edited,
+    removed&&'исключённых — '+removed,transfers&&'изменений переноса — '+transfers].filter(Boolean);
+  return 'Копия от '+timestamp(at)+'. '+(!dirty?'Изменений нет.':
+    added||edited||removed||transfers?changes.join(' · ')+'.':'Есть изменения в данных Oralis.');
+}
+
+export function backupReminder(db,data) {
+  const status=backupStatus(data,data.lastBackup);
+  if (!status.remind) return null;
+  const text=status.at?describeCopy(status):'Сохраните полную копию данных Oralis.';
+  const message=h('div',{class:'copy-reminder',role:'status'});
+  const save=btn('Скачать копию',async()=>{
+    save.disabled=true;
+    try {
+      await downloadBackup(db);
+      message.replaceChildren(muted('Копия сформирована. Проверьте файл в загрузках.'));
+    } catch (e) {
+      save.disabled=false;
+      message.replaceChildren(notice(e.message,'danger'),save);
+    }
+  },'quiet');
+  message.append(h('span',{class:'small'},text),save);
+  return message;
+}
+
+export function backupPage(db,data) {
   const file=input('',{type:'file',accept:'.json,application/json'});
   const messages=h('div',{class:'stack','aria-live':'polite'});
   const preview=h('div',{class:'stack'});
   let operation=false, epoch=0;
   let catalog;
-  async function exportData(data,name='oralis-backup.json') {
-    download(JSON.stringify(await backup(data),null,2),name,'application/json');
+  const status=h('p',{class:'small muted copy-status',role:'status'},describeCopy(backupStatus(data,data.lastBackup)));
+  async function refresh() {
+    try {
+      const snapshot=await readAll(db);
+      status.textContent=describeCopy(backupStatus(snapshot,await lastBackup(db)));
+    } catch {status.textContent='Обновите страницу, чтобы проверить дату копии.';}
   }
   function whenAssessmentFree(action) {
     if (!navigator.locks) return action();
@@ -25,6 +73,7 @@ export function backupPage(db) {
     operation=true;
     try {
       await whenAssessmentFree(()=>importStorage(db,data,mode,recovery));
+      await refresh();
       messages.replaceChildren(notice('Импорт завершён. Откройте классы или историю.','success'));
       preview.replaceChildren();
       file.value='';
@@ -44,10 +93,8 @@ export function backupPage(db) {
       saving=true;
       downloadButton.disabled=true;
       try {
-        const captured=await readAll(db);
-        if (captured.sessions.some(isLive)) throw new Error('Сначала завершите активную проверочную или сохраните её как незавершённую.');
-        await exportData(captured,'oralis-before-restore.json');
-        recovery=captured;
+        recovery=await downloadBackup(db,'oralis-before-restore.json',true);
+        await refresh();
         control.disabled=false;
         message.replaceChildren(notice('Проверьте, что браузер сохранил файл, и подтвердите замену.'));
       } catch(e) {message.replaceChildren(notice(e.message,'danger'));}
@@ -70,6 +117,7 @@ export function backupPage(db) {
       try {
         await whenAssessmentFree(()=>clearLocalData(db));
         ++epoch;
+        await refresh();
         preview.replaceChildren();
         file.value='';
         dialog.close();
@@ -83,7 +131,8 @@ export function backupPage(db) {
       confirm.disabled=true;
       offer.disabled=true;
       try {
-        await exportData(await readAll(db),'oralis-before-clear.json');
+        await downloadBackup(db,'oralis-before-clear.json');
+        await refresh();
         message.replaceChildren(notice('Проверьте, что браузер сохранил файл, перед подтверждением удаления.'));
       } catch(e) {message.replaceChildren(notice(e.message,'danger'));}
       finally {saving=false;offer.disabled=false;confirm.disabled=!control.checked;}
@@ -125,9 +174,15 @@ export function backupPage(db) {
   return [heading('Резервное копирование','Локальные данные',link('На главную','./index.html')),
     notice('Оценки и списки хранятся в этом профиле браузера. Очистка данных сайта может их удалить. Файлы копий содержат личные данные класса.'),
     h('div',{class:'grid'},card(h('h2',{},'Скачать копию'),muted('В файл войдут классы, проверочные, журнал и снимки использованных банков.'),
-      btn('Скачать резервную копию JSON',async ()=>{
-        try {await exportData(await readAll(db));}
-        catch(e){messages.replaceChildren(notice(e.message,'danger'));}
+      status,btn('Скачать резервную копию JSON',async e=>{
+        const control=e.currentTarget;
+        control.disabled=true;
+        try {
+          await downloadBackup(db);
+          await refresh();
+          messages.replaceChildren(notice('Копия сформирована. Проверьте файл в загрузках.','success'));
+        } catch(e){messages.replaceChildren(notice(e.message,'danger'));}
+        finally {control.disabled=false;}
       },'primary')),
     card(h('h2',{},'Восстановить из файла'),field('JSON Oralis',file),preview)),
     messages,

@@ -1,5 +1,5 @@
-import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels} from './ui.js';
-import {openStorage,readAll,localGet,localSet,listenForLocalReset} from './storage.js';
+import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels,today} from './ui.js';
+import {openStorage,readAll,localGet,localSet,listenForLocalReset,lastBackup,trackingStart} from './storage.js';
 import {combineBanks,loadBanks,sealBank} from './bank.js';
 import {lessonProgress,deliveryText} from './lesson.js';
 import {canContinue,isLive} from './session.js';
@@ -9,7 +9,8 @@ import {classesPage} from './classes-ui.js';
 import {setupPage} from './setup-ui.js';
 import {assessmentPage} from './assessment-ui.js';
 import {historyPage,historyList} from './history-ui.js';
-import {backupPage} from './backup-ui.js';
+import {backupPage,backupReminder} from './backup-ui.js';
+import {daySummary} from './journal.js';
 import {lockButton,securityGate,securitySettings} from './security-ui.js';
 
 const root=document.querySelector('#app');
@@ -30,11 +31,27 @@ function footer() {
     link('Резервное копирование','./backup.html','footer-action'),link('Безопасность','./backup.html#security','footer-action'),
     lockButton(gate,'footer-action'));
 }
-function dashboard(data) {
+function dashboardDay(db,data) {
+  const {works,classes,total,done,earlier}=daySummary(data.sessions,today(),data.since);
+  const reminder=backupReminder(db,data);
+  if (!total&&!earlier) return reminder;
+  const plural=new Intl.PluralRules('ru');
+  const count=(n,one,few,many)=>n+' '+({one,few,many})[plural.select(n)];
+  const href='./history.html?journal=';
+  const details=[count(works,'проверочная','проверочные','проверочных'),
+    count(total,'оценка','оценки','оценок'),count(classes,'класс','класса','классов')];
+  return h('section',{class:'card day-summary','aria-label':'Для журнала'},
+    total>0&&h('div',{},h('h2',{},'Сегодня'),h('p',{class:'small muted'},details.join(' · '))),
+    h('div',{class:'day-links'},
+      total>0&&link('В журнале '+done+' из '+total+(total>done?' · Осталось '+(total-done)+' →':' ✓'),
+        href+(total>done?'pending':'1'),'quiet'),
+      earlier>0&&link('За прошлые дни осталось '+earlier+' →',href+'earlier','quiet')),reminder);
+}
+function dashboard(db,data) {
   const unfinished=data.sessions.filter(canContinue).sort((a,b)=>Number(isLive(b))-Number(isLive(a))||b.updatedAt-a.updatedAt);
   const recent=data.sessions.filter((s)=>!canContinue(s)).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,5);
-  const noticeArea=h('div');
-  if (localGet('welcome')!=='seen') {
+  const noticeArea=h('div',{hidden:localGet('welcome')==='seen'});
+  if (!noticeArea.hidden) {
     noticeArea.append(notice('Списки и оценки остаются в текущем профиле браузера. Сделайте резервную копию перед очисткой данных сайта.'),
       btn('Понятно',()=>{localSet('welcome','seen');noticeArea.remove();},'quiet'));
   }
@@ -53,6 +70,7 @@ function dashboard(data) {
     unfinished.length?h('div',{class:'continuations'},unfinished.map(continueCard)):
       card(h('h2',{},'Подготовьте устную проверочную'),muted('Выберите класс и банк, отметьте присутствующих и задайте регламент.'),
         row(link('К спискам классов','./classes.html'),link('Открыть банк','./bank.html','quiet'))),
+    dashboardDay(db,data),
     h('div',{class:'split'},card(h('div',{class:'row between'},h('h2',{},'Последние проверочные'),link('Вся история','./history.html','quiet')),
       historyList(recent,data.banks)),
     card(h('h2',{},'Для урока'),muted('Откройте ключи на телефоне. Для работы без сети заранее дождитесь готовности на каждом устройстве.'),
@@ -69,10 +87,14 @@ async function start() {
   try {
     db=await openStorage();
     const sections={
-      'index.html':['sessions','banks'],'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
-      'assessment.html':id?['sessions','banks']:['classes','sessions','banks'],'backup.html':null
+      'classes.html':['classes'],'keys.html':['banks'],'bank.html':['banks'],
+      'assessment.html':id?['sessions','banks']:['classes','sessions','banks']
     };
-    data=sections[page]===null?{}:await readAll(db,sections[page]);
+    data=await readAll(db,sections[page]);
+    if (page==='index.html'||page==='backup.html') data.lastBackup=await lastBackup(db);
+    if (!['keys.html','bank.html'].includes(page)) {
+      data.since=await trackingStart(db,today()).catch(()=>today());
+    }
   } catch(e) {
     if (!['keys.html','bank.html'].includes(page)) throw e;
     data={banks:[]};
@@ -108,8 +130,8 @@ async function start() {
       content=historyPage(db,data,id);
       break;
     }
-    case 'backup.html':content=[...backupPage(db),securitySettings(gate)];break;
-    default:content=dashboard(data);
+    case 'backup.html':content=[...backupPage(db,data),securitySettings(gate)];break;
+    default:content=dashboard(db,data);
   }
   root.replaceChildren(...frame(page,[update.node,content],footer()));
   if (page==='backup.html'&&location.hash==='#security') document.querySelector('#security').scrollIntoView();

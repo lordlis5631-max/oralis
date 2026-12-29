@@ -95,5 +95,33 @@ await isolated(async(chrome,base)=>{
   assert.equal(await p.eval(()=>document.querySelectorAll('.journal-row').length),4);
   assert.deepEqual(p.issues,[]);
   console.log('PASS J10: 29 февраля в длинной истории · 25 из 1500 отметок, 5 классов, флажок и фильтр офлайн');
+  await p.value('#journal-class','');
+  await p.value('#journal-mode','period');
+  await p.value('#journal-from','2024-01-01');
+  await p.value('#journal-to','2024-02-29');
+  const remaining=()=>p.eval(()=>document.querySelectorAll('.journal-row').length);
+  assert.equal(await remaining(),1499);
+  await p.size(640,768);
+  await p.eval(()=>{
+    const boxes=document.querySelectorAll('.journal-row input');
+    boxes[748].focus();boxes[748].scrollIntoView({block:'center'});
+  });
+  assert.ok(await p.eval(()=>Math.abs(document.querySelector('.journal-tools').getBoundingClientRect().top)<1));
+  await p.click('К следующей');
+  assert.equal(await p.eval(()=>[...document.querySelectorAll('.journal-row input')].indexOf(document.activeElement)),749);
+  await p.key(' ','Space');
+  await until(async()=>await remaining()===1498,'перенос в середине периода');
+  assert.ok(await p.eval(()=>{
+    const bar=document.querySelector('.journal-tools').getBoundingClientRect();
+    const box=document.activeElement.getBoundingClientRect();
+    return bar.top>=0&&bar.bottom<=box.top&&box.bottom<=innerHeight;
+  }));
+  await p.click('Отменить перенос');
+  await until(async()=>await remaining()===1499,'отмена переноса в длинном списке');
+  await p.value('#journal-mode','all');
+  await p.click('Предыдущая дата');
+  assert.equal(await p.eval(()=>document.querySelector('#journal-date').value),'2024-02-28');
+  assert.deepEqual(p.issues,[]);
+  console.log('PASS K12: период 60 дней, 1500 результатов, 1499 неперенесённых, видимость панели и фокуса в середине списка, перенос, отмена и переход даты');
   await p.close();
 });

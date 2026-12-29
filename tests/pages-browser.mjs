@@ -181,7 +181,7 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-const withDistribution=version=>['1.3.0','1.3.1','1.3.2'].includes(version);
+const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
   return page.eval(async ({includeActive,bankId,rotation})=>{
@@ -431,6 +431,16 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.equal(JSON.parse(priorSecurity).idle,60);
     assert.equal(JSON.parse(priorSecurity).remember,true);
     const ids=await seedPrevious(old,previous);
+    if(previous.version==='1.3.3') {
+      await old.eval(async id=>{
+        const {openStorage,getOne,saveTransfer}=await import('./js/storage.js');
+        const {journalEntries}=await import('./js/journal.js');
+        const db=await openStorage();
+        const s=await getOne(db,'sessions',id);
+        await saveTransfer(db,journalEntries(s)[0],true);
+        db.close();
+      },ids.closed);
+    }
     const priorData=await readData(old);
     assert.equal(priorData.sessions.length,3);
     const [oldBank]=priorData.banks;
@@ -500,7 +510,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после '+previous.version);
     }
-    if (['1.3.1','1.3.2'].includes(previous.version)) {
+    if (['1.3.1','1.3.2','1.3.3'].includes(previous.version)) {
       await next.click('Управление');
       await next.click('Меню учителя');
       await contains(next,'Открыть меню учителя');
@@ -524,6 +534,31 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('#history-from','2026-12-07');
       await next.value('#history-to','2026-12-07');
       assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
+      if(previous.version==='1.3.3'){
+        const prior=priorData.sessions.find(s=>s.id===ids.closed);
+        const day=await next.eval(async ts=>(await import('./js/rotation.js')).responseDate(ts),prior.attempts[0].endedAt);
+        await next.goto(base+'history.html?journal=1',true,false);
+        await next.value('#journal-date',day);
+        assert.equal(await next.eval(()=>document.querySelectorAll('.journal-row input:checked').length),1);
+        await next.value('#journal-mode','period');
+        const start=await next.eval(()=>document.querySelector('#journal-from').value);
+        assert.equal(start,await next.eval(async()=>(await import('./js/ui.js')).today()));
+        await next.value('#journal-from',day);
+        const selector='.journal-head a[href$="'+ids.closed+'"]';
+        const count=()=>next.eval(q=>document.querySelector(q)?.closest('section').querySelectorAll('.journal-row').length??0,selector);
+        assert.equal(await count(),1);
+        await next.eval(q=>document.querySelector(q).closest('section').querySelector('input').click(),selector);
+        await until(async()=>await count()===0,'вторая отметка перенесена');
+        await next.click('Отменить перенос');
+        await until(async()=>await count()===1,'отмена переноса');
+        const after=(await readData(next)).sessions.find(s=>s.id===ids.closed);
+        assert.deepEqual({...after,revision:after.revision-2},prior);
+        await next.goto(base+'backup.html',true,false);
+        await contains(next,'Нет сведений о создании полной копии');
+        await next.goto(base,true,false);
+        await screenshot(next,'71-upgrade');
+        console.log('PASS K13: после 1.3.3 сохранены прежний флажок, классы и оценки, доступны период и отмена офлайн, дата копии не выдумана');
+      }
       if(previous.version==='1.3.2'){
         await next.goto(base+'history.html?journal=1',true,false);
         const day=await next.eval(async ts=>(await import('./js/rotation.js')).responseDate(ts),
@@ -593,7 +628,8 @@ try {
       {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'},
       {version:'1.3.0',revision:'e446cae2918902bd631279e560a9a15d001b4eec',bankVersion:'2.1.0'},
       {version:'1.3.1',revision:'3b420bbceb326f12b6398869b614e922a2bc06d6',bankVersion:'2.1.0'},
-      {version:'1.3.2',revision:'08c86d4bc8da14fedeb5a3e82aef838556191e82',bankVersion:'2.1.0'}
+      {version:'1.3.2',revision:'08c86d4bc8da14fedeb5a3e82aef838556191e82',bankVersion:'2.1.0'},
+      {version:'1.3.3',revision:'7db105362a4335dad42426726421acb4c41a384a',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

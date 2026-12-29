@@ -1,9 +1,10 @@
 import {h,btn,row,card,heading,field,input,select,check,muted,notice,modal} from './ui.js';
-import {deleteRosterData,getOne,readAll,saveClass} from './storage.js';
+import {deleteRosterData,getOne,saveClass} from './storage.js';
 import {uid} from './session.js';
 import {cleanName,validName,textTable,rosterJson,previewNames,duplicates,sortNames,applyRoster} from './roster.js';
 import {xlsx,readWorkbook,workbookRows} from './workbook.js';
-import {backup,download} from './results.js';
+import {download} from './results.js';
+import {downloadBackup} from './backup-ui.js';
 import {numberStudents} from './student-names.js';
 import {studentFilter} from './student-filter.js';
 
@@ -74,8 +75,7 @@ export function classesPage(db,initial) {
       copy.disabled=true;
       updateConfirm();
       try {
-        const data=await backup(await readAll(db));
-        download(JSON.stringify(data,null,2),'oralis-before-roster-deletion.json','application/json');
+        await downloadBackup(db,'oralis-before-roster-deletion.json');
         message.replaceChildren(notice('Проверьте, что браузер сохранил резервную копию.'));
       } catch (e) {message.replaceChildren(notice(e.message,'danger'));}
       finally {savingCopy=false;copy.disabled=false;updateConfirm();}

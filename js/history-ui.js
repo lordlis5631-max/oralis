@@ -126,7 +126,7 @@ function archive(db,data) {
 
 export function historyPage(db,data,id) {
   const journal=new URLSearchParams(location.search).get('journal');
-  if (!id&&journal) return journalPage(db,data,journal==='changes');
+  if (!id&&journal) return journalPage(db,data,journal);
   let s=data.sessions.find((item)=>item.id===id);
   if (!s) return archive(db,data);
   const bank=data.banks.find((b)=>b.key===s.bankKey);

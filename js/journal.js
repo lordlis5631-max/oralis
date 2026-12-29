@@ -113,11 +113,10 @@ export function setTransferred(session,expected,checked) {
 // Возвращаем ровно тот флажок, который стоял до подтверждения, включая
 // старую редакцию исправленной оценки. Остальные данные берём из текущей БД.
 export function undoTransfer(session,expected,priorId) {
-  const entry=checkedEntry(session,expected);
-  const next=setTransferred(session,entry,false);
+  const next=setTransferred(session,expected,false);
   if (next===session) throw new Error('Перенос уже отменён.');
   if (priorId!==undefined) {
-    const prior=next.results.find(r=>r.id===priorId&&r.studentId===entry.student.id&&r.supersededAt!==null);
+    const prior=next.results.find(r=>r.id===priorId&&r.studentId===expected.student.id&&r.supersededAt!==null);
     if (!prior) throw new Error('Не найдена прежняя отметка в журнале.');
     prior.inJournal=true;
   }
