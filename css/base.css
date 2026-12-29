@@ -121,8 +121,10 @@ th {background:var(--surface-muted);font-size:.875rem;white-space:nowrap}
 .grade {font-weight:700;font-size:1.2rem}
 .history-compact {gap:12px}
 .history-compact .card {gap:10px;padding:16px}
-.history-compact .history-filters {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
-@media(max-width:500px) {.history-compact .history-filters {grid-template-columns:1fr}}
+.grid.history-filters {grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px}
+.history-compact .history-filters {gap:8px}
+@media(max-width:400px) {.history-compact .card>.row.between>.button {width:100%}}
+.history-compact .grade .button {font-size:.875rem;padding:4px;max-width:100%;overflow-wrap:anywhere}
 .history-compact .results-table {max-height:min(65vh,600px);border:1px solid var(--border);border-radius:var(--radius-sm)}
 .history-compact table {table-layout:fixed}
 .history-compact th {position:sticky;top:0;z-index:1}

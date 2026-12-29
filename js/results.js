@@ -53,7 +53,15 @@ function callPositions(session) {
   }
   return positions;
 }
-export function rowsFor(s,bank,order='name',query='') {
+// Дата относится к исходному ответу, даже если его исправили позже.
+// Используем местный календарный день, как в форме начала проверочной.
+export function responseDate(ms) {
+  if (!Number.isFinite(ms)||ms<=0) return '';
+  const d=new Date(ms);
+  if (!Number.isFinite(d.getTime())) return '';
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+export function rowsFor(s,bank,order='name',query='',period='all') {
   const students=numberStudents(s.classSnapshot.students);
   const names=studentLabels(students,'full',{includeShortMatches:true});
   const positions=callPositions(s);
@@ -64,11 +72,21 @@ export function rowsFor(s,bank,order='name',query='') {
       const attempts=s.attempts.filter((a)=>a.studentId===student.id);
       const result=currentResult(s,student.id);
       const last=attempts.find((a)=>a.id===result?.attemptId)??attempts.at(-1);
-      return {student,name:names.get(student.id),attempts,result,status:(s.correction&&s.currentStudentId===student.id)||recoverableGrade(s,student.id)?'correction':
+      const index=result?s.usedTicketIds.indexOf(last.ticketId):-1;
+      const part=index<0?0:(s.segments?.findLastIndex(p=>p.first<=index)??-1)+1;
+      const day=result?responseDate(last.endedAt):'';
+      const revised=result&&s.results.some(r=>r.id!==result.id&&r.attemptId===last.id);
+      return {student,name:names.get(student.id),attempts,result,part,day,corrected:revised?responseDate(result.recordedAt):'',status:(s.correction&&s.currentStudentId===student.id)||recoverableGrade(s,student.id)?'correction':
           s.state==='completed'&&s.attendance[student.id]==='waiting'?'unasked':s.attendance[student.id],position:positions.get(student.id),
         number:bank.tickets.find((t)=>t.id===last?.ticketId)?.number,
         seconds:last?.answerMs===undefined?null:Math.round(last.answerMs/1000),
         replacements:attempts.filter((a)=>a.status==='replaced').length};
+    }).filter(r=>{
+      if (period==='all') return true;
+      if (!r.result) return false;
+      if (period==='graded') return true;
+      if (period==='latest') return r.part>0&&r.part===s.segments?.length;
+      return !!period&&r.day===period;
     });
 }
 function bankExportFields(s,bank) {
@@ -88,12 +106,16 @@ export function lessonFields(s,m=calculate(s)) {
     ['Отсутствует (A)',m.byAction.absent],['Не сегодня (D / N)',m.byAction.today],
     ['Отложения после выдачи',m.after],['Прерванные попытки',m.interrupted],['Ушли без оценки',m.left]];
 }
+export function gradeSheet(rows) {
+  return [['ФИ','Отметка','Статус','Билет','Порядок вызова','Ответ, с','Замены','Дата ответа','Отрезок','Дата исправления','№ в классе'],
+    ...rows.map(r=>[r.student.fullName,r.result?.grade??null,labels[r.status],r.number??'',r.position??null,
+      r.seconds,r.replacements,r.day||(r.result?'Нет даты':''),r.part||null,r.corrected,r.student.number])];
+}
 export function tables(s,bank,order) {
   const rows=rowsFor(s,bank,order);
   const data=calculate(s);
   return {
-    'Ведомость':[['ФИ','Отметка','Статус','Билет','Порядок вызова','Ответ, с','Замены','№ в классе'],
-      ...rows.map((r)=>[r.student.fullName,r.result?.grade??null,labels[r.status],r.number??'',r.position??null,r.seconds,r.replacements,r.student.number])],
+    'Ведомость':gradeSheet(rows),
     'Сводка':[['Показатель','Значение'],
       ['Класс',s.classSnapshot.name],['Тема',s.title],['Дата',s.date],...bankExportFields(s,bank),
       ['Присутствовали',data.present],['Оценены (знаменатель среднего и долей)',data.checked],['Отсутствовали',data.absent],

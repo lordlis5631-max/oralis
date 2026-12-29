@@ -17,7 +17,7 @@ function deliveryChoice(change) {
 }
 
 const plural=new Intl.PluralRules('ru');
-const pupils=n=>({one:'ученик',few:'ученика',many:'учеников'})[plural.select(n)]??'учеников';
+export const pupils=n=>({one:'ученик',few:'ученика',many:'учеников'})[plural.select(n)]??'учеников';
 
 function quantity(change,{label,all,preset,id,name,unit,max}) {
   const number=input(preset,{type:'number',min:1,max,step:1,id,inputmode:'numeric','aria-label':name});

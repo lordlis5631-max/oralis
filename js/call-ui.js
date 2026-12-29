@@ -1,8 +1,8 @@
 import {h,btn,row,muted,check,notice,modal} from './ui.js';
 import {neutral} from './projector.js';
 import {studentLabels} from './student-names.js';
-import {planControls} from './plan-ui.js';
-import {planError} from './lesson.js';
+import {planControls,pupils} from './plan-ui.js';
+import {planError,segment,attendanceCounts} from './lesson.js';
 
 function shortcut(key,label,action,kind='',props={}) {
   return btn([h('kbd',{'aria-hidden':'true'},key),label],action,'shortcut '+kind,
@@ -28,7 +28,11 @@ export function callScreen(s,{act,move,budget,fullscreen,lock}) {
 
 export function newLesson(s,bank,act) {
   const plan=planControls(update,true);
-  const today=Object.values(s.attendance).filter(status=>status==='today').length;
+  const {today,left:departed,absent}=attendanceCounts(s);
+  const prior=segment(s);
+  const repeat=prior&&(prior.target||prior.minutes)?btn('Повторить план · '+
+    (prior.target?prior.target+' '+pupils(prior.target):'Весь класс')+' · '+(prior.minutes?prior.minutes+' мин':'Без лимита'),
+    ()=>{plan.set(prior);update();},'quiet',{id:'repeat-plan'}):null;
   const left=bank.tickets.length-s.usedTicketIds.length;
   const info=h('div',{'aria-live':'polite'});
   let include=false;
@@ -49,9 +53,10 @@ export function newLesson(s,bank,act) {
     if (!issue&&left<3*n) info.append(notice('Запас меньше трёх билетов на ученика. Нажмите «Начать отрезок», чтобы подтвердить.'));
   }
   const dialog=modal('Новый отрезок',h('div',{class:'stack'},
-    muted('Сверьте отсутствующих в меню учителя. Текущая очередь и результаты сохранятся.'),
+    muted('Отсутствовали '+absent+' · Ушли без оценки '+departed+' · Не сегодня '+today),
+    muted('Проверьте состав в меню учителя. Очередь и оценки сохранятся.'),
     today>0&&check('Вернуть пропущенных «Не сегодня» ('+today+')',false,value=>{include=value;update();}),
-    plan.node,info),()=>confirm);
+    repeat,plan.node,info),()=>confirm);
   update();
 }
 

@@ -209,6 +209,7 @@ async function dashboard(chrome,base,dir) {
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
   await text(p,'За отрезок 5 из 5 · За всю проверочную 11 из 22');
   await text(p,'Не опрошен');await shot('results',true);
+  await verifyJournal(p,dir);
   console.log('PASS A/S/D, Backspace, N, кнопки на 360 и 1024, продолжение той же проверочной на 360/1024/1366');
   console.log('PASS T01–T07 T09 T11 T16 T17: офлайн 8Г, русская и английская раскладки, сбои Enter и отметки, блокировка второй вкладки, 11 учеников, 14 уникальных выдач');
   await p.eval(async()=>{
@@ -394,8 +395,9 @@ async function safeDay(chrome,base,dir) {
   },JSON.parse(await readFile('tests/fixtures/demo_classes.json')).classes[0].students);
   const url=await begin(p);
   await call(p);await mark(p,true);
-  await p.click('Продолжить');await p.click('5 учеников');await p.value('#plan-target',1);
-  await p.click('Начать отрезок');await call(p);
+  await p.click('Продолжить');await p.eval(()=>document.querySelector('#repeat-plan').click());
+  eq(await p.eval(()=>['target','minutes'].map(k=>document.querySelector('#plan-'+k).valueAsNumber)),[1,7]);
+  await shot('repeat');await p.click('Начать отрезок');await call(p);
   await p.key('я','KeyZ',2);await wait(100);
   const protectedState=await call(p);
   eq([protectedState.correction,protectedState.results[0].supersededAt],[null,null]);
@@ -414,6 +416,7 @@ async function safeDay(chrome,base,dir) {
   eq(restored.usedTicketIds,broken.usedTicketIds);
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
   await p.goto(base+'assessment.html');
+  eq(await p.eval(()=>document.querySelector('.quick-start a').href),url);
   await p.eval(()=>[...document.querySelectorAll('[data-student]')].slice(0,2).forEach(el=>el.click()));
   await p.click('Повторить настройки');await text(p,'В очереди 27 · План 1');
   eq(await p.eval(()=>document.querySelectorAll('[data-student]:checked').length),27);
@@ -444,4 +447,42 @@ async function safeDay(chrome,base,dir) {
   eq((await state(q)).results.filter(r=>r.supersededAt===null).length,2);
   eq(q.issues,[]);eq(p.issues,[]);await q.close();await p.close();
   console.log('PASS W01–W04: граница отмены, сохранение правки, возврат оценки и восстановление 1.2.0, посещаемость, режим имени');
+}
+
+async function verifyJournal(p,dir) {
+  const rows=()=>p.eval(()=>document.querySelectorAll('[data-result-row]').length);
+  await p.value('#grade-period','today');eq(await rows(),11);
+  await p.value('#grade-period','date');await p.value('#grade-date','2001-01-01');eq(await rows(),0);
+  await p.value('#grade-period','graded');eq(await rows(),11);
+  await p.value('#grade-period','latest');eq(await rows(),5);
+  const expected=await p.eval(()=>[...document.querySelectorAll('td.grade')].map(n=>Number(n.textContent)));
+  await p.eval(()=>{
+    window.fileMap={};
+    const create=URL.createObjectURL.bind(URL);
+    URL.createObjectURL=blob=>{window.fileMap[blob.type.split(';')[0]]=blob;return create(blob);};
+    HTMLAnchorElement.prototype.click=function(){if(!this.download)throw new Error('unexpected link');};
+  });
+  for(const type of ['XLSX','CSV','JSON'])await p.click(type);
+  await until(()=>p.eval(()=>Object.keys(window.fileMap).length===3),'выгрузка ведомости');
+  const exported=await p.eval(async()=>{
+    const {readWorkbook,workbookRows,xlsx}=await import('./js/workbook.js');
+    const {parseBackup}=await import('./js/results.js');
+    const api=await xlsx();
+    const book=readWorkbook(api,await Object.values(window.fileMap).find(b=>b.type.includes('spreadsheet')).arrayBuffer());
+    const data=workbookRows(api,book,'Ведомость');
+    const csv=await window.fileMap['text/csv'].text();
+    const saved=(await parseBackup(await window.fileMap['application/json'].text())).sessions[0];
+    return [book.SheetNames,data.slice(1).map(r=>r[1]),data.slice(1).map(r=>r[8]),
+      csv.trim().split('\r\n').length-1,csv.includes('Дата ответа'),saved.results.filter(r=>r.supersededAt===null).length];
+  });
+  eq(exported,[['Ведомость'],expected,[3,3,3,3,3],5,true,11]);
+  await p.click('Компактная ведомость');eq(await rows(),5);
+  eq(await p.eval(()=>document.querySelectorAll('th').length),2);
+  for (const w of [780,360]) {
+    await p.size(w,820,w===360);assert.ok(await fit(p));
+    await p.eval(()=>document.querySelector('.history-compact .card').scrollIntoView());
+    await p.screenshot(join(dir,'65-journal-'+w+'.png'));
+  }
+  await p.size(1366,768);
+  console.log('PASS W06–W07: 11 оценок, 5 за последний отрезок, фильтры, экспорт XLSX/CSV выборки и полный JSON');
 }

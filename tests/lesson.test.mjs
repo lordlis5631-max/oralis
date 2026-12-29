@@ -333,3 +333,29 @@ test('W05: уход не уменьшает число присутствова�
   eq([calculate(l.s).interrupted,calculate(l.s).today],[1,1]);
   eq(Object.fromEntries(tables(l.s,bank).Сводка)['Не сегодня (D / N)'],1);
 });
+
+test('W06: день ответа независим от номера отрезка, даты начала и поздней правки',async()=>{
+  const l=lesson({target:5},28),{step,grade}=l;
+  step('begin',{},0,new Date(2027,0,11,9).getTime());
+  for(let i=0;i<5;i++)grade();
+  const first=l.s.results[0].studentId;
+  step('unfinished');step('extend',{target:5},0,7*86400000);
+  for(let i=0;i<4;i++)grade();
+  step('open');step('unfinished');step('begin',{},0,86400000);grade();
+  step('completed');step('correct',{studentId:first,grade:5,reason:'Сверка'},0,86400000);
+  const rows=period=>rowsFor(l.s,bank,'name','',period);
+  eq(['all','graded','latest','2027-01-11','2027-01-18','2027-01-19','2027-01-20',''].map(k=>rows(k).length),
+    [28,10,5,5,4,1,0,0]);
+  const pupil=rows('graded').find(x=>x.student.id===first);
+  eq([pupil.day,pupil.part,pupil.corrected,pupil.result.grade],['2027-01-11',1,'2027-01-20',5]);
+  eq(rows('latest').map(r=>r.part),[2,2,2,2,2]);
+  const data=tables(l.s,bank).Ведомость;
+  eq(data.find(r=>r.at(-1)===pupil.student.number).slice(7,10),['2027-01-11',1,'2027-01-20']);
+  const a=rows('latest')[0].student.id;
+  step('annulResult',{studentId:a});eq(rows('latest').length,4);
+  step('purgeResult',{studentId:first});eq(rows('latest').length,4);
+  eq(rows('2027-01-11').length,4);
+  const packet=await backup({classes:[],sessions:[l.s],banks:[bank]});
+  const restored=(await parseBackup(JSON.stringify(packet))).sessions[0];
+  eq(rowsFor(restored,bank,'name','','latest'),rows('latest'));
+});

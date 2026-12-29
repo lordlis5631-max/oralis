@@ -163,7 +163,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
     const current=remainingTime(s);
     const saved=s.state==='unfinished'&&!a;
     const caption=ready?(delivery(s)==='call'?'Билет откроется только по Enter. ':'Билет откроется после команды учителя. ')+'Банк v'+bank.version+'.':
-      (remaining?'Билет сохранён. Остаток фазы «'+remaining.phase+'» — '+clockText(remaining.remainingMs)+'.':
+      (remaining?'Билет уже был показан. Остаток фазы «'+remaining.phase+'» — '+clockText(remaining.remainingMs)+'.':
         'Очередь сохранена. Проверьте отсутствующих и верните временно пропущенных через меню учителя.')+
         (current===null?'':' Остаток опроса — '+clockText(current)+'.');
     mount(neutral(messages[view]??messages.pause,caption,

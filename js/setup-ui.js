@@ -60,6 +60,7 @@ export function setupPage(db,data,banks,loadError) {
     missing=false;
     repeatMessage.replaceChildren();
     if (!last) return;
+    const pending=unfinished.find(item=>item.classId===roster.id&&item.bankKey===last.bankKey);
     quick.replaceChildren(row(h('strong',{},'Быстрый старт · '+roster.name),
       btn('Повторить настройки',()=>{
         const chosen=banks.find(b=>b.key===last.bankKey&&last.topics.every(t=>b.topics.includes(t)));
@@ -80,7 +81,9 @@ export function setupPage(db,data,banks,loadError) {
         plan.set({...last.settings,...segment(last)});
         attendanceRows();
         repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
-      })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),repeatMessage);
+      })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),
+      pending&&row(resumeLink(pending,'Продолжить очередь'),muted(formatDate(pending.date)+' · '+pending.title)),
+      pending&&muted('Повтор настроек создаёт новую очередь.'),repeatMessage);
   }
   const preview=h('div',{class:'setup-preview','aria-live':'polite'});
   nameMode.addEventListener('change',update);
