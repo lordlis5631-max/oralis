@@ -276,7 +276,7 @@ export function historyPage(db,data,id) {
       actionMenu('Проверочная '+s.title,btn('Удалить проверочную',()=>confirmSessionDeletion(db,s,()=>location.assign('./history.html')),'danger'))),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
       correctionNotice([s])??'',
-      s.correction&&notice('Исправление не закончено. Продолжите проверочную, чтобы вернуть или изменить отметку.'),
+      s.correction?notice('Исправление не закончено. Продолжите проверочную, чтобы вернуть или изменить отметку.'):'',
       !compact?h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),
         metric('Средняя отметка',fmt(m.mean),'Оценено '+m.checked),

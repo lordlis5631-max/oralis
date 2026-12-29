@@ -64,6 +64,11 @@ async function seed(p,base){
 
 async function correct(p,base,id,student,grade){
   await p.goto(base+'history.html?id='+id);
+  const clean=()=>p.eval(()=>!document.body.innerText.split('\n').some(text=>['null','false','undefined'].includes(text.trim())));
+  assert.ok(await clean(),'нет служебного текста в ведомости');
+  await p.click('Компактная ведомость');
+  assert.ok(await clean(),'нет служебного текста в компактной ведомости');
+  await p.click('Полная ведомость');
   await click(p,'[data-result-row="'+student+'"] .result-actions summary');
   await p.click('Исправить отметку');
   await see(p,'Перенос в журнал уже отмечен');
@@ -72,6 +77,7 @@ async function correct(p,base,id,student,grade){
   await p.click('Подтвердить изменение');
   await see(p,'Отметка изменена.');
   await see(p,'После переноса в журнал изменены отметки');
+  assert.ok(await clean(),'нет служебного текста после изменения');
 }
 
 async function layout(p,dir){
@@ -137,6 +143,8 @@ export async function journalBrowser(chrome,base,dir){
     await see(p,'Перенесено 2 из 10');
     console.log('PASS J06: офлайн, 2 класса, 3 работы за день, переключение, даты, клавиатура, фильтр, снятие, JSON и неизменность данных');
     await correct(p,base,one,'class-0-0',5);
+    await p.eval(()=>window.scrollTo(0,0));
+    await p.screenshot(join(dir,'70-result.png'));
     await correct(p,base,old,'class-1-0',4);
     await p.goto(base+'history.html');
     await see(p,'После переноса в журнал изменены отметки · 2');
