@@ -1,6 +1,7 @@
 import {h,btn,row,notice} from './ui.js';
 import {ticketBody} from './tickets-ui.js';
 import {currentAttempt} from './session.js';
+import {attendanceCounts} from './lesson.js';
 import {clockText,readClock} from './timer.js';
 import {studentLabels} from './student-names.js';
 import {contextScope,literatureSubject,sessionContext} from './bank-context.js';
@@ -42,7 +43,7 @@ export function projector(session,bank,actions) {
       h('div',{class:'projector-meta'},h('strong',{},session.classSnapshot.name+' · '+topic),
         h('span',{class:'ticket-number'},'Билет '+ticket.number+' · v'+bank.version),
         h('span',{class:'muted numeric'},'Опрошено '+Object.values(session.attendance).filter((s)=>s==='graded').length+
-          ' из '+Object.values(session.attendance).filter((s)=>!['absent','left_ungraded'].includes(s)).length)),
+          ' из '+attendanceCounts(session).present)),
       h('div',{class:'projector-status'},h('h1',{class:'projector-name',tabindex:'-1'},'Отвечает: '+name),clock),
       h('div',{class:'time-track','aria-hidden':'true'},fill)),hint,ticketBody(ticket,literary),controls));
   function measure() { hint.hidden=node.querySelector('.ticket-body').getBoundingClientRect().bottom+window.scrollY<=window.innerHeight; }

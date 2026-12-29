@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {bankFixture,kapitanskayaBaseline} from './literature-fixtures.mjs';
 import {createSession,currentAttempt,transition,isLive,pickTicket} from '../js/session.js';
 import {checkSession} from '../js/session-validation.js';
-import {segment,countSegment,forecast,remainingTime,delivery} from '../js/lesson.js';
+import {segment,countSegment,forecast,remainingTime,delivery,lessonProgress} from '../js/lesson.js';
 import {backup,parseBackup,calculate,rowsFor,tables,resultsCsv} from '../js/results.js';
 import {finalBankId} from '../js/final-bank.js';
 
@@ -282,4 +282,54 @@ test('T18: ограничение выборки, другие классы, в�
   for (const a of broken.attempts.slice(0,28))a.accurate=false;
   broken.attempts.at(-1).pausedMs=50000;
   eq(pace(broken).n,3);
+});
+
+test('W01: отмена не выходит за границу отрезка, включая автовыдачу и прежние правки',()=>{
+  for(const delivery of ['call','auto']) {
+    const l=lesson({delivery,target:1}),{step,grade}=l;
+    step('begin');grade();
+    const old=l.s.results[0].studentId;
+    step('unfinished');step('extend',{target:2});
+    const before=structuredClone(l.s);
+    assert.throws(()=>step('undo'),/отрезке/);eq(l.s,before);
+    grade();const recent=l.s.results.at(-1).studentId;
+    step('correct',{studentId:old,grade:5,reason:'Сверка ведомости'});
+    step('undo');eq(l.s.currentStudentId,recent);
+    assert.throws(()=>step('completed'),/исправление/);
+    assert.throws(()=>step('cancelled'),/исправление/);
+    step('unfinished');assert.throws(()=>step('completed'),/исправление/);
+    step('restoreGrade');
+    eq([calculate(l.s).checked,countSegment(l.s),l.s.correction],[2,1,null]);
+    eq(l.s.results.at(-1).grade,4);
+    assert.throws(()=>step('restoreGrade'));
+  }
+});
+test('W02: старая завершённая работа с незакрытой отменой восстанавливается только явно',async()=>{
+  const l=lesson({target:1}),{step,grade}=l;
+  step('begin');grade();step('undo');
+  const id=l.s.currentStudentId;
+  // Именно так 1.2.0 закрывала сеанс во время исправления.
+  const prior=structuredClone(l.s);
+  prior.correction=null;prior.currentStudentId=null;prior.attendance[id]='waiting';
+  prior.queue.unshift(id);prior.state='completed';prior.endedAt=prior.updatedAt;
+  prior.events.push({type:'completed',sessionId:prior.id,id:'old-end',timestamp:prior.endedAt});
+  const reload=async s=>(await parseBackup(JSON.stringify(await backup({classes:[],sessions:[s],banks:[bank]})))).sessions[0];
+  const saved=await reload(prior);eq(calculate(saved).checked,0);
+  const restore=s=>transition(s,{type:'recoverGrade',studentId:id},bank);
+  const fixed=await reload(restore(saved));
+  eq([fixed.state,calculate(fixed).checked,fixed.results.at(-1).grade,fixed.queue.includes(id)],['completed',1,4,false]);
+  eq(fixed.usedTicketIds,prior.usedTicketIds);assert.throws(()=>restore(fixed));
+  for(const type of ['annulResult','purgeResult'])assert.throws(()=>restore(transition(fixed,{type,studentId:id},bank)));
+  assert.throws(()=>restore({...saved,events:saved.events.filter(e=>e.type!=='undo')}));
+});
+
+test('W05: уход не уменьшает число присутствовавших, пропуски и ожидание разделены',()=>{
+  const l=lesson({},30),{step}=l;
+  step('begin');for(let i=0;i<17;i++) l.grade();
+  step('pause');step('leave',{studentId:l.s.queue.at(-1)});
+  eq(lessonProgress(l.s),'За отрезок 17 · За всю проверочную 17 из 30 · В очереди 12 · Ушли без оценки 1');
+  const m=calculate(l.s);eq([m.present,m.left,m.waiting],[30,1,12]);
+  step('begin');l.skip('today');step('open');step('completed');
+  eq([calculate(l.s).interrupted,calculate(l.s).today],[1,1]);
+  eq(Object.fromEntries(tables(l.s,bank).Сводка)['Не сегодня (D / N)'],1);
 });

@@ -33,12 +33,22 @@ export function reached(s) {
   if (remainingTime(s)===0) return 'time';
   return part?.target&&countSegment(s)>=part.target?'plan':null;
 }
+export function attendanceCounts(s) {
+  const statuses=Object.values(s.attendance);
+  const count=key=>statuses.filter(v=>v===key).length;
+  const absent=count('absent'),left=count('left_ungraded'),today=count('today');
+  return {absent,left,today,present:statuses.length-absent,waiting:s.queue.length};
+}
 export function lessonProgress(s) {
   const part=segment(s);
   const total=s.results.filter(r=>r.supersededAt===null).length;
-  const present=Object.values(s.attendance).filter(v=>v!=='absent').length;
-  return (part?'За этот урок '+countSegment(s)+' из '+(part.target??part.capacity)+' · ':'')+
-    'За всю проверочную '+total+' из '+present;
+  const {present,left,today,waiting}=attendanceCounts(s);
+  return [
+    part&&'За отрезок '+countSegment(s)+(part.target?' из '+part.target:''),
+    'За всю проверочную '+total+' из '+present,
+    !['completed','cancelled'].includes(s.state)&&'В очереди '+waiting,
+    left&&'Ушли без оценки '+left,today&&'Не сегодня '+today
+  ].filter(Boolean).join(' · ');
 }
 export function duration(seconds) {
   const n=Math.round(seconds);

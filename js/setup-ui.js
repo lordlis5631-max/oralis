@@ -12,7 +12,7 @@ import {finalBankId} from './final-bank.js';
 export function keyboardHelp() {
   const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['S','Отложить вызов или ответ'],
     ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до выдачи билета'],['2–5','Поставить отметку'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
-    ['Ctrl+Z','Отменить оценивание'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
+    ['Ctrl+Z','Отменить последнюю отметку отрезка'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
   return h('details',{},h('summary',{},'Клавиши управления'),
     h('div',{class:'grid'},keys.map(([key,text])=>h('p',{},h('kbd',{},key),' ',text))));
 }
@@ -78,10 +78,12 @@ export function setupPage(db,data,banks,loadError) {
         answer.value=last.settings.answer;
         mean.value=last.settings.planned??plannedTime(chosen);
         plan.set({...last.settings,...segment(last)});
-        attendanceRows(true);
+        attendanceRows();
         repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
       })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),repeatMessage);
   }
+  const preview=h('div',{class:'setup-preview','aria-live':'polite'});
+  nameMode.addEventListener('change',update);
   const start=btn('Начать проверочную',startSession,'primary');
   function settings() {
     return {...plan.value,reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
@@ -96,7 +98,8 @@ export function setupPage(db,data,banks,loadError) {
       continuation.replaceChildren(...(saved.length?[card(h('h2',{},'Незавершённые проверочные'),
         h('div',{class:'list'},saved.map((session)=>h('article',{class:'resume-item'},h('div',{},h('strong',{},session.title),
           muted(formatDate(session.date)+' · На проекторе — '+projectorMode(session)),
-          muted(deliveryText(session)+' · '+lessonProgress(session))),
+          muted(deliveryText(session)+' · '+lessonProgress(session)),
+          session.correction&&notice('Нужно закончить исправление отметки.')),
           resumeLink(session,'Продолжить проверочную')))))]:[]));
       continuation.hidden=!saved.length;
     }
@@ -153,6 +156,13 @@ export function setupPage(db,data,banks,loadError) {
     const pace=valid&&bank&&verifiedTiming(timing.reading,timing.answer)?
       forecast(data.sessions,roster?.id,bank.key,timing,n):null;
     const size=bank?.tickets.length;
+    const year=Number(roster?.name.trim().match(/^\d{1,2}(?!\d)/)?.[0]);
+    const mismatch=year&&bank?.grade&&year!==Number(bank.grade);
+    preview.replaceChildren(...(roster&&bank?[
+      h('p',{},h('strong',{},roster.name),' · '+bank.topics.join(', ')+' · '+nameMode.selectedOptions[0].textContent),
+      ...(mismatch?[h('p',{class:'setup-mismatch'},'Банк для '+bank.grade+' класса. Проверьте выбор перед стартом.')]:[])
+    ]:[]));
+    preview.hidden=!preview.childElementCount;
     caption.textContent='В очереди '+present.size+' · План '+(valid?n:'—')+
       (timing.minutes?' · '+timing.minutes+' мин':'');
     overview.replaceChildren(...[
@@ -192,7 +202,9 @@ export function setupPage(db,data,banks,loadError) {
     h('div',{class:'split setup-layout'},h('div',{class:'stack'},
       card(h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{
-          roster=classes.find((c)=>c.id===id);attendanceRows(true);
+          roster=classes.find((c)=>c.id===id);
+          nameMode.value='number';
+          attendanceRows(true);
         })):link('Создать класс','./classes.html'),field('Дата',date)),quick),
       card(h('h2',{},'Банк билетов'),picker.node,description),
       card(h('div',{class:'row between'},h('h2',{},'Присутствуют ',selected),row(
@@ -201,6 +213,6 @@ export function setupPage(db,data,banks,loadError) {
       card(h('h2',{},'Название и регламент'),field('Название проверочной',title),
         h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
         field('Имя на проекторе',nameMode)),muted('Очередь перемешивается при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),
-      h('aside',{class:'card setup-review'},h('h2',{},'План опроса'),summary,plan.node,caption,start,overview,keyboardHelp()))];
+      h('aside',{class:'card setup-review'},h('h2',{},'План опроса'),summary,plan.node,caption,preview,start,overview,keyboardHelp()))];
 }
 

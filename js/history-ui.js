@@ -1,5 +1,5 @@
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate} from './ui.js';
-import {causes,canContinue,transition,uid,isLive} from './session.js';
+import {causes,recoverableGrade,canContinue,transition,uid,isLive} from './session.js';
 import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
 import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
@@ -90,8 +90,9 @@ export function historyPage(db,data,id) {
     table.replaceChildren(h('table',{},
       h('thead',{},h('tr',{},columns.map((name)=>h('th',{scope:'col'},name)))),
       h('tbody',{},rows.map((r)=>{
+        const prior=recoverableGrade(s,r.student.id);
         const actions=s.state==='completed'?actionMenu(r.name,
-          btn('Исправить отметку',()=>correct(r),'quiet',{disabled:!r.result}),
+          !prior&&btn('Исправить отметку',()=>correct(r),'quiet',{disabled:!r.result}),
           btn('Аннулировать ответ',()=>confirmResultChange(r,'annulResult'),'',{disabled:!r.result}),
           btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger',{disabled:!r.attempts.length})):null;
         const details=r.attempts.length?h('details',{class:'result-attempts'},
@@ -102,7 +103,7 @@ export function historyPage(db,data,id) {
             .map((e)=>h('p',{class:'small'},e.type==='result_annulled'?'Ответ аннулирован · прежняя отметка '+e.prior:
               e.type==='undo'?'Отмена отметки '+e.prior:e.prior+' → '+e.value+' · '+e.reason)),
           s.state!=='completed'&&r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
-        const mark=h('td',{class:'grade'},r.result?.grade??'');
+        const mark=h('td',{class:'grade'},prior?btn('Восстановить',()=>restore(r,prior),'quiet'):r.result?.grade??'');
         const rowProps={'data-result-row':r.student.id};
         return compact?
           h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},r.name),
@@ -125,6 +126,13 @@ export function historyPage(db,data,id) {
     } catch(e){message.replaceChildren(notice(e.message,'danger'));}
     finally {writing=false;}
   }
+  function restore(rowData,prior) {
+    const message=h('div');
+    modal('Восстановить отметку?',h('div',{class:'stack'},h('strong',{},rowData.name),
+      muted('Прежняя отметка — '+prior.grade+'. Исправление не было завершено. В ведомость вернётся результат исходного ответа.'),message),
+      close=>btn('Восстановить отметку',()=>updateResult({type:'recoverGrade',studentId:rowData.student.id},
+        close,message,'Отметка восстановлена.'),'primary'));
+  }
   function confirmResultChange(rowData,type) {
     const purge=type==='purgeResult';
     const title=purge?'Удалить индивидуальный результат?':'Аннулировать ответ?';
@@ -138,6 +146,10 @@ export function historyPage(db,data,id) {
       purge?'danger':'primary'));
   }
   function correct(rowData) {
+    if (s.correction) {
+      error.replaceChildren(notice('Сначала закончите исправление в меню учителя.'));
+      return;
+    }
     if (isLive(s)) {
       error.replaceChildren(notice('Сохраните проверочную как незавершённую, прежде чем исправлять оценки в ведомости.'));
       return;
@@ -187,6 +199,7 @@ export function historyPage(db,data,id) {
       canContinue(s)&&link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary'),link('Все проверочные','./history.html'),
       actionMenu('Проверочная '+s.title,btn('Удалить проверочную',()=>confirmSessionDeletion(db,s,()=>location.assign('./history.html')),'danger'))),
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
+      s.correction&&notice('Исправление не закончено. Продолжите проверочную, чтобы вернуть или изменить отметку.'),
       !compact?h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),
         metric('Средняя отметка',fmt(m.mean),'Оценено '+m.checked),

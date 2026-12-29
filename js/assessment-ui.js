@@ -2,7 +2,7 @@ import {lessonProgress,runningClock,remainingTime,delivery,deliveryText} from '.
 import {callScreen,newLesson,stopScreen} from './call-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,notice,muted,modal,labels} from './ui.js';
 import {saveSession,getOne} from './storage.js';
-import {currentAttempt,canContinue,causes,transition,uid} from './session.js';
+import {currentAttempt,lastGrade,canContinue,causes,transition,uid} from './session.js';
 import {projector,neutral,privacyWarning} from './projector.js';
 import {tick,readClock,clockText} from './timer.js';
 import {backup,download} from './results.js';
@@ -135,12 +135,13 @@ export async function assessmentPage(root,db,initial,bank,security) {
     }
     if (!canContinue(s)||view==='saved') {
       mount(neutral(view==='saved'?messages.saved:s.state==='cancelled'?'Проверочная отменена':messages.done,
-        'Перед открытием ведомости отключите или погасите проектор.',
+        s.correction?'Сохранено незавершённое исправление. Продолжите проверочную, чтобы закончить его.':
+          'Перед открытием ведомости отключите или погасите проектор.',
         link('Открыть ведомость',historyUrl(s.id),'primary'),link('На главную','./index.html')));
       return;
     }
     if (s.stop) {mount(stopScreen(s,bank,{act,confirmClose,menuGate,lock}));return;}
-    if (s.correction&&!s.blocked) {
+    if (s.correction) {
       mount(neutral(messages.correction,'Последняя отметка отменена. Для исправления откройте меню учителя после отключения проектора.',
         btn('К предупреждению',menuGate,'primary')));
       return;
@@ -283,11 +284,14 @@ export async function assessmentPage(root,db,initial,bank,security) {
           ['absent','left_ungraded','today'].includes(state)&&btn('Добавить в очередь',()=>act({type:'arrive',studentId:p.id},'admin'),'quiet')));
     }));
     const correction=s.correction && card(h('h2',{},'Исправление оценки'),
-      muted(names.get(s.currentStudentId)??''),
+      h('strong',{},names.get(s.currentStudentId)),
+      row(muted('Прежняя отметка — '+s.correction.prior),
+        btn('Вернуть прежнюю отметку',()=>act({type:'restoreGrade'},'ticket'))),
       field('Причина исправления',input('Исправление ошибочной отметки',{id:'correction-reason'})),
       row(...[2,3,4,5].map((grade)=>btn('Поставить '+grade,()=>act({type:'correct',grade,studentId:s.currentStudentId,
         reason:document.querySelector('#correction-reason').value},'ticket'))),
-      btn('Выдать новый билет',()=>act({type:'retryAnswer'},'ticket'))));
+      btn('Выдать новый билет',()=>act({type:'retryAnswer'},'ticket'),'',{
+        disabled:s.blocked||remainingTime(s)===0||s.usedTicketIds.length>=bank.tickets.length})));
     const replacement=select(Object.entries(causes),'interference');
     const expired=remainingTime(s)===0;
     const seconds=input('15',{type:'number',min:1,max:300});
@@ -296,9 +300,9 @@ export async function assessmentPage(root,db,initial,bank,security) {
       btn('К нейтральному экрану',()=>{view='pause';show();}),!s.correction&&!s.blocked&&!s.stop&&btn('Возобновить',resume,'primary')),
       actions,h('strong',{},deliveryText(s)+' · '+lessonProgress(s)),card(privacyWarning(),row(
         btn('Сохранить и закончить урок',()=>act({type:'unfinished',reason:'Конец урока'},'saved'),'primary'),
-        btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную')),
-        btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger'),
-        s.results.some((r)=>r.supersededAt===null)&&!s.correction&&btn('Отменить последнюю отметку',()=>act({type:'undo'},'admin')),
+        btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную'),'',{disabled:!!s.correction}),
+        btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger',{disabled:!!s.correction}),
+        !!lastGrade(s)&&!s.correction&&!s.blocked&&btn('Отменить последнюю отметку',()=>act({type:'undo'},'admin')),
         btn('Скачать сеанс JSON',auditSnapshot),security&&lockButton(security))),
       correction,a&&!s.blocked&&h('div',{class:'grid'},
         card(h('h2',{},'Текущий ответ'),field('Причина замены',replacement),
@@ -332,7 +336,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
     }
     const digit=/^(?:Digit|Numpad)?([2-5])$/.exec(code);
     let command;
-    if ((event.ctrlKey||event.metaKey)&&code==='KeyZ'&&(live||s.stop||view==='pause'||view==='done')&&!s.blocked&&!s.correction&&view!=='blank'&&view!=='gate'&&view!=='saved') command=()=>act({type:'undo'},'pause');
+    if ((event.ctrlKey||event.metaKey)&&code==='KeyZ'&&s.state!=='unfinished'&&(live||s.stop||view==='pause'||view==='done')&&!s.blocked&&!s.correction&&view!=='blank'&&view!=='gate'&&view!=='saved') command=()=>{if (lastGrade(s)) void act({type:'undo'},'pause');};
     else if (event.ctrlKey||event.metaKey||event.altKey) return;
     else if (calling&&enter) command=()=>act({type:'open'});
     else if (calling&&code==='KeyA') command=()=>move('absent');

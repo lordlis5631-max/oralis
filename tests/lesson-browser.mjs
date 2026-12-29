@@ -207,7 +207,7 @@ async function dashboard(chrome,base,dir) {
   await p.click('Завершить проверочную');
   await p.eval(()=>document.querySelector('dialog .primary').click());
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
-  await text(p,'За этот урок 5 из 5 · За всю проверочную 11 из 22');
+  await text(p,'За отрезок 5 из 5 · За всю проверочную 11 из 22');
   await text(p,'Не опрошен');await shot('results',true);
   console.log('PASS A/S/D, Backspace, N, кнопки на 360 и 1024, продолжение той же проверочной на 360/1024/1366');
   console.log('PASS T01–T07 T09 T11 T16 T17: офлайн 8Г, русская и английская раскладки, сбои Enter и отметки, блокировка второй вкладки, 11 учеников, 14 уникальных выдач');
@@ -237,6 +237,7 @@ async function dashboard(chrome,base,dir) {
 }
 
 export async function lessonBrowser(chrome,base,dir) {
+  await safeDay(chrome,base,dir);
   await restorePhases(chrome,base);
   await boundaries(chrome,base,dir);
   await dashboard(chrome,base,dir);
@@ -377,4 +378,70 @@ async function restorePhases(chrome,base) {
   }
   await source.close();
   console.log('PASS T15: три изолированных импорта, проверка до записи, восстановление вызова, открытого ответа и остановки');
+}
+
+async function safeDay(chrome,base,dir) {
+  const p=await chrome.tab(await chrome.context());
+  const shot=(name)=>p.screenshot(join(dir,'64-'+name+'.png'));
+  await p.size(1366,768);await setup(p,base,29);
+  await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  await p.click('5 учеников');await p.value('#plan-target',1);await p.click('7 мин');
+  await p.eval(async students=>{
+    const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+    const db=await openStorage(),r=await getOne(db,'classes','class-0');
+    r.students=students.map(x=>({...x,active:true,fullName:x.displayName,displayName:''}));
+    await saveClass(db,r,r.revision);db.close();
+  },JSON.parse(await readFile('tests/fixtures/demo_classes.json')).classes[0].students);
+  const url=await begin(p);
+  await call(p);await mark(p,true);
+  await p.click('Продолжить');await p.click('5 учеников');await p.value('#plan-target',1);
+  await p.click('Начать отрезок');await call(p);
+  await p.key('я','KeyZ',2);await wait(100);
+  const protectedState=await call(p);
+  eq([protectedState.correction,protectedState.results[0].supersededAt],[null,null]);
+  await mark(p,true);
+  await p.key('z','KeyZ',2);await text(p,'Исправление результата');
+  assert.ok(!await p.eval(()=>document.body.innerText.includes('Прежняя отметка')));
+  await p.click('К предупреждению');await p.click('Открыть меню учителя');
+  assert.ok(await p.eval(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Завершить с текущими результатами'&&b.disabled)));
+  await shot('correction');
+  await p.click('Сохранить и закончить урок');await text(p,'Сохранено незавершённое исправление');
+  const broken=await state(p);
+  await p.goto(url);await p.click('К предупреждению');await p.click('Открыть меню учителя');
+  await p.click('Вернуть прежнюю отметку');await text(p,'План выполнен');
+  const restored=await state(p);
+  eq(restored.results.filter(r=>r.supersededAt===null).map(r=>r.grade),[4,4]);
+  eq(restored.usedTicketIds,broken.usedTicketIds);
+  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await p.goto(base+'assessment.html');
+  await p.eval(()=>[...document.querySelectorAll('[data-student]')].slice(0,2).forEach(el=>el.click()));
+  await p.click('Повторить настройки');await text(p,'В очереди 27 · План 1');
+  eq(await p.eval(()=>document.querySelectorAll('[data-student]:checked').length),27);
+  await p.click('Отметить всех');eq(await p.eval(()=>document.querySelectorAll('[data-student]:checked').length),29);
+  const mode='select:has(option[value=full])';
+  await p.value(mode,'full');await p.value('select:has(option[value="class-4"])','class-0');
+  eq(await p.eval(q=>document.querySelector(q).value,mode),'number');
+  await text(p,'Банк для 8 класса');await p.eval(()=>scrollTo(0,0));await shot('switch');await begin(p);await visible(p,'.call-screen');
+  assert.match(await p.eval(()=>document.querySelector('.call-screen h1').textContent),/^Ученик № /);
+  // Сымитировать завершение из 1.2.0, затем загрузить как копию в отдельном профиле.
+  const id=broken.currentStudentId;
+  Object.assign(broken,{correction:null,currentStudentId:null,state:'completed',endedAt:broken.updatedAt});
+  broken.queue.unshift(id);broken.attendance[id]='waiting';
+  broken.events.push({id:'old-end',sessionId:broken.id,type:'completed',timestamp:broken.endedAt});
+  checkSession(broken,bank);
+  const q=await chrome.tab(await chrome.context());await q.goto(base);
+  await q.eval(async(s,bank)=>{
+    const {openStorage,importStorage}=await import('./js/storage.js');
+    const {backup,parseBackup}=await import('./js/results.js');
+    const db=await openStorage();
+    await importStorage(db,await parseBackup(JSON.stringify(await backup({sessions:[s],banks:[bank],classes:[]}))),'merge');
+    db.close();
+  },broken,bank);
+  await q.goto(base+'history.html?id='+broken.id);
+  await q.click('Восстановить');await q.click('Отмена');eq((await state(q)).results.length,2);
+  await q.click('Восстановить');await q.screenshot(join(dir,'64-legacy.png'));
+  await q.click('Восстановить отметку');await text(q,'Отметка восстановлена.');
+  eq((await state(q)).results.filter(r=>r.supersededAt===null).length,2);
+  eq(q.issues,[]);eq(p.issues,[]);await q.close();await p.close();
+  console.log('PASS W01–W04: граница отмены, сохранение правки, возврат оценки и восстановление 1.2.0, посещаемость, режим имени');
 }

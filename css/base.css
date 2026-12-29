@@ -163,6 +163,8 @@ kbd {padding:2px 6px;border:1px solid var(--border);border-radius:5px;background
   font-weight:600;border-radius:var(--radius-sm);border-color:var(--control-border)}
 .plan-quantity input:invalid {border-color:var(--danger)}
 @media(max-width:380px) {.lesson-choices .row {gap:5px}.plan-quantity {gap:3px;font-size:.85rem}.plan-quantity input {width:3.8em}}
+.setup-preview {font-size:.9rem;color:var(--text-secondary)}
+.setup-mismatch {color:var(--warning);font-weight:600}
 .setup-review .metric strong {font-size:1.3rem}
 .setup-metrics>p,.plan-caption {grid-column:1/-1}
 .resume-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px 32px;padding:12px 6px 12px 0}

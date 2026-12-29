@@ -197,7 +197,11 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       async function save(title,commands) {
         let session=createSession(classRecord,bank,{title,date:'2026-12-07',present:classRecord.students.map((s)=>s.id),
           topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number'}},()=>.999);
-        for (const command of commands) session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
+        for (const command of commands) {
+          if(command.type==='grade'&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
+          session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
+        }
+        if(includeActive&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
         await saveSession(db,session,undefined,bank);
         return session.id;
       }
@@ -505,7 +509,8 @@ try {
       {version:'1.1.9',revision:'433add4f2d7864dd382b3092f7843cc6c24ad3f3',bankVersion:'2.1.0'},
       {version:'1.1.10',revision:'895d0a04ad4efaac6aa92e6337a115a026b00c8b',bankVersion:'2.1.0'},
       {version:'1.1.11',revision:'a0b46bfb4654e3d530e846c98ef6b9f8c54bc6bc',bankVersion:'2.1.0'},
-      {version:'1.1.12',revision:'ee69942fb86c4b68ad4ec9d21741baff07e0b855',bankVersion:'2.1.0'}
+      {version:'1.1.12',revision:'ee69942fb86c4b68ad4ec9d21741baff07e0b855',bankVersion:'2.1.0'},
+      {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

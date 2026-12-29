@@ -38,12 +38,11 @@ function dashboard(data) {
       btn('Понятно',()=>{localSet('welcome','seen');noticeArea.remove();},'quiet'));
   }
   const continueCard=(s)=>{
-    const done=s.results.filter((r)=>r.supersededAt===null).length;
-    const total=Object.values(s.attendance).filter((x)=>!['absent','left_ungraded'].includes(x)).length;
     const section=card(h('div',{class:'row between'},h('span',{class:'pill warning'},labels[s.state]),h('span',{class:'muted small'},formatDate(s.date))),
       h('h2',{},s.classSnapshot.name+' · '+s.title),
-      h('p',{class:'muted'},'Опрошено '+done+' из '+total+' · Банк v'+s.bankVersion),
-      muted(deliveryText(s)+' · '+lessonProgress(s)),
+      muted(deliveryText(s)+' · Банк v'+s.bankVersion),
+      h('p',{},lessonProgress(s)),
+      s.correction&&notice('Нужно закончить исправление отметки.'),
       row(link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary')));
     section.classList.add('accent');
     return section;

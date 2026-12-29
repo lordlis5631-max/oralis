@@ -9,6 +9,24 @@ export const isLive = (s) => ['draft','active','calling','stopped','paused'].inc
 export const canContinue = (s) => isLive(s) || s.state === 'unfinished';
 export const currentAttempt = (s) => s.attempts.find((a) => a.id === s.currentAttemptId);
 export const currentResult = (s,id) => s.results.find((r) => r.studentId === id && r.supersededAt === null);
+// Редакция прежней оценки в ведомости не становится последним ответом на уроке.
+export function lastGrade(s) {
+  const first=segment(s)?.first??0;
+  const tickets=new Set(s.usedTicketIds.slice(first));
+  const a=s.attempts.findLast(a=>a.resultId&&tickets.has(a.ticketId));
+  return a&&s.results.find(r=>r.id===a.resultId&&r.supersededAt===null);
+}
+
+// В 1.2.0 завершение до конца исправления могло оставить отменённую
+// оценку без замены. Аннулирование, удаление и повторный ответ исключены.
+export function recoverableGrade(s,id) {
+  if (s.state!=='completed'||s.attendance[id]!=='waiting'||!s.queue.includes(id)) return null;
+  const a=s.attempts.findLast(a=>a.studentId===id);
+  const r=s.results.findLast(r=>r.studentId===id);
+  const e=s.events.findLast(e=>e.studentId===id);
+  return a?.status==='graded_attempt'&&!a.resultId&&r?.attemptId===a.id&&r.supersededAt!==null&&
+    e?.type==='undo'&&e.attemptId===a.id&&e.timestamp===r.supersededAt&&e.prior===r.grade?r:null;
+}
 export const causes = {interference:'Подсказка / вмешательство',task:'Ошибка задания',technical:'Техника',other:'Другое'};
 const fail = (message) => { throw new Error(message); };
 
@@ -390,8 +408,8 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       break;
     case 'undo': {
       if (s.state==='cancelled' || s.correction) fail('Исправление уже открыто или работа отменена.');
-      const last=[...s.results].reverse().find((r)=>r.supersededAt===null);
-      if (!last) fail('Нет отметки для отмены.');
+      const last=lastGrade(s);
+      if (!last) fail('В текущем отрезке нет отметок для отмены.');
       if (a) {
         closePause();
         finishAttempt(s,a,'interrupted',now);
@@ -409,12 +427,23 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       log(s,'undo',now,{studentId:last.studentId,attemptId:last.attemptId,prior:last.grade,reason:'Отмена последней отметки'});
       break;
     }
+    case 'recoverGrade': {
+      const r=recoverableGrade(s,studentId);
+      if (!r) fail('Нет отменённой отметки для восстановления.');
+      s.queue=s.queue.filter(id=>id!==studentId);
+      record(s,s.attempts.find(a=>a.id===r.attemptId),r.grade,now,'Восстановление после незавершённого исправления');
+      break;
+    }
+    case 'restoreGrade':
     case 'correct': {
-      if (!reason?.trim()) fail('Укажите причину исправления.');
+      const restorePrior=type==='restoreGrade';
+      if (restorePrior&&!s.correction) fail('Нет открытого исправления.');
+      if (!restorePrior&&!reason?.trim()) fail('Укажите причину исправления.');
       const prior = s.correction ? s.attempts.find((attempt)=>attempt.id===s.correction.attemptId) :
         s.attempts.find((attempt)=>attempt.id===currentResult(s,studentId)?.attemptId);
-      if (!prior || (s.correction && studentId!==s.currentStudentId)) fail('Нет результата для исправления.');
-      record(s,prior,grade,now,reason);
+      if (!prior || (s.correction && !restorePrior && studentId!==s.currentStudentId)) fail('Нет результата для исправления.');
+      if (restorePrior) record(s,prior,s.correction.prior,now,'Возврат прежней отметки');
+      else record(s,prior,grade,now,reason);
       if (s.correction) {
         s.currentStudentId=null;
         s.correction=null;
@@ -461,12 +490,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
           s.currentStudentId=null;
         }
       }
-      if (s.correction && type!=='unfinished') {
-        s.attendance[s.currentStudentId]='waiting';
-        s.queue.unshift(s.currentStudentId);
-        s.currentStudentId=null;
-        s.correction=null;
-      }
+      if (s.correction && type!=='unfinished') fail('Завершите исправление или верните прежнюю отметку.');
       s.state=type;
       if (type!=='unfinished') {s.blocked=false;clearCall(s);}
       s.endedAt=type==='unfinished'?null:now;

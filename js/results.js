@@ -1,5 +1,5 @@
-import {segment,countSegment,deliveryText,skipTypes} from './lesson.js';
-import {causes,currentResult,isLive} from './session.js';
+import {attendanceCounts,segment,countSegment,deliveryText,skipTypes} from './lesson.js';
+import {causes,currentResult,isLive,recoverableGrade} from './session.js';
 import {sortNames} from './roster.js';
 import {labels} from './ui.js';
 import {combineBanks,sealBank} from './bank.js';
@@ -12,8 +12,7 @@ export function calculate(s) {
   const statuses=Object.values(s.attendance);
   const distribution=Object.fromEntries([2,3,4,5].map((n)=>[n,marks.filter((r)=>r.grade===n).length]));
   const checked=marks.length;
-  const absent=statuses.filter((n)=>n==='absent').length;
-  const present=statuses.length-absent;
+  const {absent,present,left,waiting,today}=attendanceCounts(s);
   const issued=s.usedTicketIds.length;
   const replaced=s.events.filter((e)=>e.type==='replace');
   const times=marks.map((r)=>s.attempts.find((a)=>a.id===r.attemptId)).filter((a)=>a?.accurate && a.status==='graded_attempt');
@@ -22,7 +21,8 @@ export function calculate(s) {
   const part=segment(s);
   const fact=countSegment(s);
   const activeMs=part?.accurate?part.spent:null;
-  return {calls:s.events.filter(e=>e.type==='call').length,skips:skips.length,
+  return {left,waiting,today,interrupted:s.attempts.filter(a=>a.status==='interrupted').length,
+    calls:s.events.filter(e=>e.type==='call').length,skips:skips.length,
     byAction:Object.fromEntries(skipTypes.map(t=>[t,skips.filter(e=>e.reason===t).length])),
     after:s.events.filter(e=>e.type==='defer').length,fact,activeMs,
     perMark:fact&&activeMs!==null?activeMs/fact:null,
@@ -64,7 +64,8 @@ export function rowsFor(s,bank,order='name',query='') {
       const attempts=s.attempts.filter((a)=>a.studentId===student.id);
       const result=currentResult(s,student.id);
       const last=attempts.find((a)=>a.id===result?.attemptId)??attempts.at(-1);
-      return {student,name:names.get(student.id),attempts,result,status:s.state==='completed'&&s.attendance[student.id]==='waiting'?'unasked':s.attendance[student.id],position:positions.get(student.id),
+      return {student,name:names.get(student.id),attempts,result,status:(s.correction&&s.currentStudentId===student.id)||recoverableGrade(s,student.id)?'correction':
+          s.state==='completed'&&s.attendance[student.id]==='waiting'?'unasked':s.attendance[student.id],position:positions.get(student.id),
         number:bank.tickets.find((t)=>t.id===last?.ticketId)?.number,
         seconds:last?.answerMs===undefined?null:Math.round(last.answerMs/1000),
         replacements:attempts.filter((a)=>a.status==='replaced').length};
@@ -84,8 +85,8 @@ export function lessonFields(s,m=calculate(s)) {
     ['Лимит, мин',p?p.minutes??'Без лимита':'—'],['Оценено за отрезок',m.fact??'—'],
     ['Активное время отрезка, с',seconds(m.activeMs)],['Секунд на оценку',seconds(m.perMark)],
     ['Вызовы до показа',m.calls],['Пропуски до показа',m.skips],['Отложить (S)',m.byAction.postpone],
-    ['Отсутствует (A)',m.byAction.absent],['Не сегодня (N)',m.byAction.today],
-    ['Отложения после выдачи',m.after]];
+    ['Отсутствует (A)',m.byAction.absent],['Не сегодня (D / N)',m.byAction.today],
+    ['Отложения после выдачи',m.after],['Прерванные попытки',m.interrupted],['Ушли без оценки',m.left]];
 }
 export function tables(s,bank,order) {
   const rows=rowsFor(s,bank,order);
