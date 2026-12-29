@@ -253,7 +253,7 @@ export function setupPage(db,data,banks,loadError) {
           attendanceRows(true);
         })):link('Создать класс','./classes.html'),field('Дата',date)),rotation.node,quick),
       card(h('h2',{},'Банк билетов'),picker.node,description),
-      card(h('div',{class:'row between'},h('div',{},h('h2',{},'Присутствуют ',selected),heldText),row(all,none)),
+      card(h('div',{class:'row between'},h('div',{},h('h2',{},'Присутствуют ',selected),heldText),h('div',{class:'row attendance-bulk'},all,none)),
         h('p',{class:'small muted'},'Снимите галочку у отсутствующих. «Не сегодня» — ученик присутствует, но в очередь не попадёт.'),
         filter.node,attendance),
       card(h('h2',{},'Название и регламент'),field('Название проверочной',title),

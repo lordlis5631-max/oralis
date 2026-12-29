@@ -201,8 +201,31 @@ kbd {padding:2px 6px;border:1px solid var(--border);border-radius:5px;background
 
 /* Поиск по составу класса */
 .student-filter {display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-width:0}
-.student-filter input {flex:1 1 200px}
-.student-filter select {flex:0 1 196px}
+.student-filter .field {flex:1 1 180px}
+.student-filter .field+.field {flex:0 1 196px}
+.student-filter :is(input,select) {font-weight:400}
 .student-filter p {flex-basis:100%}
+.attendance-bulk .button.quiet:disabled {color:var(--text-secondary);background:transparent}
 .student-filter input::placeholder {color:var(--text-secondary);opacity:1}
-@media(max-width:500px) {.student-filter select {flex-basis:100%}}
+@media(max-width:500px) {
+  .student-filter .field {flex-basis:124px}
+  .student-filter .field+.field {flex-basis:158px}
+  .student-filter :is(input,select) {padding-inline:7px}
+}
+@media(max-width:355px) {.student-filter .field+.field {flex-basis:100%}}
+
+/* Состояние записи и готовое обновление */
+.save-status {display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--text-secondary);font-size:.875rem;font-weight:500;white-space:nowrap;min-width:8rem}
+.save-status::before {content:"";width:9px;height:5px;border:solid var(--success);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.save-status.writing {color:var(--warning)}
+.save-status.writing::before {width:7px;height:7px;border:0;border-radius:50%;background:currentColor;transform:none}
+.save-failed {color:var(--danger)}
+.update-note {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;
+  padding:8px 12px 8px 16px;border-radius:var(--radius-control);background:var(--accent-soft);font-size:.9375rem;text-align:left}
+.update-note p {flex:1;min-width:0}
+@media(max-width:500px) {.update-note {align-items:start;gap:4px}.update-note .button.quiet {margin-top:-8px}}
+.update-note strong {color:var(--accent-hover)}
+.update-note .button.quiet {font-size:.9375rem;padding-inline:10px}
+.update-note .button.quiet:hover {background:var(--surface)}
+.key-page .update-note {margin:12px auto;width:min(680px,calc(100% - 32px))}

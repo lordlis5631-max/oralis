@@ -25,7 +25,8 @@ for (const path of paths) {
   hash.update(path).update(await readFile(output));
 }
 const sw='const RELEASE = '+JSON.stringify(hash.digest('hex').slice(0,20))+';\n'+
-  'const FILES = '+JSON.stringify(paths)+';\n'+implementation;
+  'const FILES = '+JSON.stringify(paths)+';\n'+
+  'const VERSION = '+JSON.stringify(appVersion)+';\n'+implementation;
 await writeFile(resolve(target,'sw.js'),sw);
 await writeFile(resolve(target,'.nojekyll'),'');
 console.log('Готово: '+target+' ('+allowed.size+' файлов)');

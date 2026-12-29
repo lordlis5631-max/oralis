@@ -133,7 +133,10 @@ export function deleteSession(db,id,expected) {
 
 export function listenForLocalReset(onReset) {
   localResetChannel()?.addEventListener('message',(event)=>{
-    if (event.data==='reset') onReset();
+    if (event.data==='reset') {
+      try {sessionStorage.removeItem('oralis-update-later');} catch {}
+      onReset();
+    }
   });
 }
 
@@ -148,6 +151,7 @@ export async function clearLocalData(db) {
   try {
     for (const key of preferenceKeys) localStorage.removeItem('oralis-'+key);
   } catch {}
+  try {sessionStorage.removeItem('oralis-update-later');} catch {}
   localResetChannel()?.postMessage('reset');
 }
 

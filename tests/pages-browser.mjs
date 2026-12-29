@@ -181,8 +181,8 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle'}) {
-  return page.eval(async ({includeActive,bankId})=>{
+async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
+  return page.eval(async ({includeActive,bankId,rotation})=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
     const {createSession,transition}=await import('./js/session.js');
     const {loadBanks}=await import('./js/bank.js');
@@ -192,29 +192,33 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       const current=await getOne(db,'classes','class-0');
       const classRecord=await saveClass(db,{...current,students:[
         {id:'audit13-1',fullName:'Фикстуров Первый',displayName:'Первый',active:true},
-        {id:'audit13-2',fullName:'Фикстуров Второй',displayName:'Второй',active:true}
+        {id:'audit13-2',fullName:'Фикстуров Второй',displayName:'Второй',active:true},
+        ...(rotation?[3,4].map(n=>({id:'audit13-'+n,fullName:'Ученик '+n,displayName:'',active:true})):[])
       ]},current.revision);
-      async function save(title,commands) {
-        let session=createSession(classRecord,bank,{title,date:'2026-12-07',present:classRecord.students.map((s)=>s.id),
-          topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number'}},()=>.999);
+      async function save(title,commands,balanced=false) {
+        const present=classRecord.students.slice(0,balanced?4:2).map(s=>s.id);
+        let session=createSession(classRecord,bank,{title,date:'2026-12-07',present,
+          ...(balanced?{notToday:['audit13-3'],history:{sessions:[],banks:[bank]}}:{}),
+          topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number',
+            ...(balanced?{distribution:{mode:'balanced',since:'2024-01-01'}}:{})}},()=>.999);
         for (const command of commands) {
           if(command.type==='grade'&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
           session=transition(session,command,bank,{now:session.updatedAt+500,elapsed:100,rng:()=>0});
         }
         if(includeActive&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
-        await saveSession(db,session,undefined,bank);
+        await saveSession(db,session,undefined,bank,balanced?classRecord.revision:undefined);
         return session.id;
       }
       const closed=await save('Проверка обновления, завершённая',[{type:'begin'},{type:'grade',grade:5},{type:'grade',grade:4}]);
       const pending=await save('Проверка обновления, незавершённая',[{type:'begin'},{type:'grade',grade:3},{type:'unfinished'}]);
-      const active=includeActive?await save('Проверка обновления, в процессе',[{type:'begin'},{type:'grade',grade:5}]):null;
+      const active=includeActive?await save('Проверка обновления, в процессе',[{type:'begin'},{type:'grade',grade:5}],rotation):null;
       localSet('welcome','seen');
       localSet('class',classRecord.id);
       localSet('keys-mode','detail');
       if (['ru-8-oge-2','ru-8-oge-9'].includes(bank.id)) localSet('key-bank',bank.key);
       return {closed,pending,active};
     } finally {db.close();}
-  },{includeActive,bankId});
+  },{includeActive,bankId,rotation:version==='1.3.0'});
 }
 
 async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
@@ -476,6 +480,19 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     const resumed=(await readData(next)).sessions.find(({id})=>id===ids.active);
     assert.equal(resumed.currentAttemptId,session.currentAttemptId);
     assert.deepEqual(resumed.results,session.results);
+    assert.deepEqual(resumed.queue,session.queue);
+    assert.deepEqual(resumed.usedTicketIds,session.usedTicketIds);
+    if (previous.version==='1.3.0') {
+      assert.deepEqual(priorData.classes.find(c=>c.id==='class-0').distribution,{mode:'balanced',since:'2024-01-01'});
+      assert.deepEqual(resumed.settings.distribution,{mode:'balanced',since:'2024-01-01'});
+      assert.equal(resumed.attendance['audit13-3'],'today');
+      assert.deepEqual(resumed.queue,['audit13-4']);
+      const packet=await next.eval(async data=>JSON.stringify(await (await import('./js/results.js')).backup(data)),priorData);
+      const restored=await parseBackup(packet);
+      assert.equal(restored.version,5);
+      assert.deepEqual(restored.sessions,priorData.sessions);
+      console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после 1.3.0');
+    }
     assert.deepEqual(next.issues,[]);
   } finally {
     await old.close().catch(()=>{});
@@ -517,7 +534,8 @@ try {
       {version:'1.1.11',revision:'a0b46bfb4654e3d530e846c98ef6b9f8c54bc6bc',bankVersion:'2.1.0'},
       {version:'1.1.12',revision:'ee69942fb86c4b68ad4ec9d21741baff07e0b855',bankVersion:'2.1.0'},
       {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'},
-      {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'}
+      {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'},
+      {version:'1.3.0',revision:'e446cae2918902bd631279e560a9a15d001b4eec',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

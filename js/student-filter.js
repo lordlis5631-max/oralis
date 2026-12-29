@@ -1,4 +1,4 @@
-import {h,input,select} from './ui.js';
+import {h,input,select,field} from './ui.js';
 import {studentMatch} from './student-names.js';
 
 export const attendanceGroups=[['all','Все'],['waiting','В очереди'],['absent','Отсутствуют'],['today','Не сегодня']];
@@ -6,25 +6,30 @@ export const menuGroups=[...attendanceGroups,['graded','Ответили'],['lef
 
 // Строки остаются привязаны к исходным ученикам, фильтр не меняет данные.
 export function studentFilter({groups,status,change,state={}}={}) {
-  const search=input(state.query??'',{type:'search',placeholder:'Фамилия, имя или №',
+  const search=input(state.query??'',{type:'search',placeholder:'Имя или №',
     'aria-label':'Найти ученика по имени или номеру',autocomplete:'off',spellcheck:'false',oninput:apply});
   const picker=groups&&select(groups,state.group??'all',apply,{'aria-label':'Статус ученика'});
   const empty=h('p',{class:'small muted',role:'status',hidden:true},'Совпадений нет. Измените условия поиска.');
-  const node=h('div',{class:'student-filter',hidden:true},search,picker,empty);
+  const node=h('div',{class:'student-filter',hidden:true},
+    field('Поиск ученика',search),picker&&field('Статус',picker),empty);
   let entries=[];
   function refresh() {
     const match=studentMatch(search.value);
     const group=picker?.value??'all';
     const counts=new Map();
-    let shown=0;
+    let shown=0,found=0;
     for (const [student,element] of entries) {
       const value=status?.(student.id);
-      counts.set(value,(counts.get(value)??0)+1);
-      element.hidden=!match(student)||group!=='all'&&group!==value;
+      const matches=match(student);
+      if (matches) {
+        found++;
+        counts.set(value,(counts.get(value)??0)+1);
+      }
+      element.hidden=!matches||group!=='all'&&group!==value;
       if (!element.hidden) shown++;
     }
     if (picker) groups.forEach(([key,label],i)=>{
-      const n=key==='all'?entries.length:counts.get(key)??0;
+      const n=key==='all'?found:counts.get(key)??0;
       picker.options[i].textContent=label+' · '+n;
     });
     empty.hidden=shown!==0;
@@ -34,7 +39,8 @@ export function studentFilter({groups,status,change,state={}}={}) {
     state.query=search.value;
     state.group=picker?.value;
     refresh();
-    if (entries.length) entries[0][1].parentNode.scrollTop=0;
+    const scroller=entries[0]?.[1].closest('.list,.table-scroll');
+    if (scroller) scroller.scrollTop=0;
   }
   function bind(students,rows) {
     entries=students.map((p,i)=>[p,rows[i]]);

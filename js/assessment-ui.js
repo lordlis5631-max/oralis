@@ -26,7 +26,7 @@ function holdLock(name) {
   });
 }
 
-export async function assessmentPage(root,db,initial,bank,security) {
+export async function assessmentPage(root,db,initial,bank,security,updateNotice) {
   if (!bank) {root.replaceChildren(neutral('Снимок банка недоступен','Восстановите сеанс из резервной копии.',link('История',historyUrl(initial.id))));return;}
   if (!await holdLock('oralis-assessment')) {
     root.replaceChildren(neutral('Проверочная открыта в другой вкладке','Закройте другую вкладку и повторите открытие здесь.',
@@ -55,6 +55,13 @@ export async function assessmentPage(root,db,initial,bank,security) {
   let restoreScroll=false;
   let securityClosing=false;
   const held=new Set();
+  const saveStatus=h('span',{class:'save-status',role:'status'},'Сохранено');
+  function saving(slow) {
+    const text=slow?'Сохранение…':'Сохранено';
+    if (saveStatus.textContent===text) return;
+    saveStatus.classList.toggle('writing',slow);
+    saveStatus.textContent=text;
+  }
 
   security?.prepare(async ()=>{
     securityClosing=true;
@@ -79,6 +86,9 @@ export async function assessmentPage(root,db,initial,bank,security) {
     root.querySelector('h1[tabindex]')?.focus({preventScroll:true});
   }
   function mount(node) {
+    if (node.matches('.projector')) node.querySelector('.controls').prepend(saveStatus);
+    if (node.matches('.call-screen')) node.querySelector('.neutral-content>.row').prepend(saveStatus);
+    if (!error&&updateNotice&&(view==='saved'||view==='done')) node.querySelector('.neutral-content')?.append(updateNotice);
     root.replaceChildren(node);
     if (!restoreScroll) window.scrollTo(0,0);
     focusScreen();
@@ -105,7 +115,9 @@ export async function assessmentPage(root,db,initial,bank,security) {
     budget=null;
     projected=null;
     if (error) {
-      mount(neutral('Не удалось сохранить данные',error.message,
+      const reason=error.name==='QuotaExceededError'?'Недостаточно места в браузере. Скачайте сохранённый снимок и освободите место.':
+        error instanceof DOMException?'Браузер прервал запись. Повторите сохранение, не закрывая вкладку.':error.message;
+      mount(neutral('Не удалось сохранить данные',h('span',{role:'alert',class:'save-failed'},reason),
         pending&&btn('Повторить сохранение',retry,'primary'),
         btn('Скачать сохранённый снимок',auditSnapshot),
         btn('Перезагрузить',()=>location.reload())));
@@ -200,9 +212,12 @@ export async function assessmentPage(root,db,initial,bank,security) {
   }
   async function commit(operation) {
     const {next,previous,nextView,command,observed}=operation;
+    // Даже при долгой записи не менять текущий экран до завершения транзакции.
+    const delay=setTimeout(()=>saving(true),250);
     try {
       const continuing=command.type==='checkpoint'&&!error&&runningClock(next);
       s=await saveSession(db,next,previous);
+      saving(false);
       pending=undefined;
       error=undefined;
       anchor=continuing?observed:performance.now();
@@ -214,7 +229,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
       error=e;
       show();
       return false;
-    }
+    } finally {clearTimeout(delay);}
   }
   function retry() {
     if (pending && !running) {
@@ -317,7 +332,7 @@ export async function assessmentPage(root,db,initial,bank,security) {
     const reason=input('',{maxlength:200});
     return h('main',{class:'container',id:'main'},heading('Меню учителя',s.classSnapshot.name+' · '+s.title,
       btn('К нейтральному экрану',()=>{view='pause';show();}),!s.correction&&!s.blocked&&!s.stop&&btn('Возобновить',resume,'primary')),
-      actions,h('strong',{},deliveryText(s)+' · '+lessonProgress(s)),card(privacyWarning(),row(
+      actions,h('div',{class:'row between'},h('strong',{},deliveryText(s)+' · '+lessonProgress(s)),saveStatus),card(privacyWarning(),row(
         btn('Сохранить и закончить урок',()=>act({type:'unfinished',reason:'Конец урока'},'saved'),'primary'),
         btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную'),'',{disabled:!!s.correction}),
         btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger',{disabled:!!s.correction}),

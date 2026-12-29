@@ -3,7 +3,7 @@ import {openStorage,readAll,localGet,localSet,listenForLocalReset} from './stora
 import {combineBanks,loadBanks,sealBank} from './bank.js';
 import {lessonProgress,deliveryText} from './lesson.js';
 import {canContinue,isLive} from './session.js';
-import {offlineBadge,appVersion} from './offline.js';
+import {offlineBadge,appVersion,updateReminder} from './offline.js';
 import {lookup} from './tickets-ui.js';
 import {classesPage} from './classes-ui.js';
 import {setupPage} from './setup-ui.js';
@@ -14,7 +14,8 @@ import {lockButton,securityGate,securitySettings} from './security-ui.js';
 
 const root=document.querySelector('#app');
 const page=document.body.dataset.page;
-const badge=offlineBadge();
+const update=updateReminder();
+const badge=offlineBadge(update.notify);
 const title=document.title;
 listenForLocalReset(()=>location.reload());
 
@@ -80,7 +81,7 @@ async function start() {
     const s=data.sessions.find((item)=>item.id===id);
     if (!s) throw new Error('Проверочная не найдена в этом браузере.');
     const saved=data.banks.find((b)=>b.key===s.bankKey);
-    await assessmentPage(root,db,s,saved?await sealBank(saved):null,gate);
+    await assessmentPage(root,db,s,saved?await sealBank(saved):null,gate,update.node);
     return;
   }
   const {banks,error}=await catalog;
@@ -88,8 +89,8 @@ async function start() {
     const all=combineBanks(banks,await Promise.all(data.banks.map((bank)=>sealBank(bank))));
     if (page==='keys.html') {
       root.className='key-page';
-      root.replaceChildren(...lookup(all,true,db),footer());
-    } else root.replaceChildren(...frame(page,[error&&notice(error.message,'danger'),lookup(all,false)],footer()));
+      root.replaceChildren(...lookup(all,true,db),update.node,footer());
+    } else root.replaceChildren(...frame(page,[update.node,error&&notice(error.message,'danger'),lookup(all,false)],footer()));
     return;
   }
   let content;
@@ -110,7 +111,7 @@ async function start() {
     case 'backup.html':content=[...backupPage(db),securitySettings(gate)];break;
     default:content=dashboard(data);
   }
-  root.replaceChildren(...frame(page,content,footer()));
+  root.replaceChildren(...frame(page,[update.node,content],footer()));
   if (page==='backup.html'&&location.hash==='#security') document.querySelector('#security').scrollIntoView();
 }
 const gate=securityGate(root,badge,{activeAssessment,start:()=>void start().catch((error)=>{

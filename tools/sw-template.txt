@@ -23,3 +23,10 @@ self.addEventListener('fetch',(event)=>{
   event.respondWith(caches.open(cacheName).then(async (cache)=>(await cache.match(href))||fetch(event.request)));
 });
 
+
+// Сообщаем только номер подготовленной сборки. Активация остаётся штатной.
+self.addEventListener('message',event=>{
+  if (event.data?.type==='oralis-version') {
+    event.source?.postMessage({type:'oralis-version',release:RELEASE,version:VERSION});
+  }
+});
