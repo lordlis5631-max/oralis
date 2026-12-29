@@ -1,3 +1,4 @@
+import {rotationControls} from './rotation-ui.js';
 import {planControls,paceNote} from './plan-ui.js';
 import {forecast,duration,lessonProgress,deliveryText,segment} from './lesson.js';
 import {numberStudents,studentLabels} from './student-names.js';
@@ -35,6 +36,9 @@ export function setupPage(db,data,banks,loadError) {
   let bank=picker.current.bank;
   const drafts=new Map();
   let present=new Set();
+  const held=new Set();
+  const eligible=()=>present.size-held.size;
+  const heldText=h('span',{class:'small muted','aria-live':'polite'});
   let saving=false;
   const error=h('div');
   const attendance=h('div',{class:'list attendance-list'});
@@ -51,6 +55,8 @@ export function setupPage(db,data,banks,loadError) {
   const mean=input(plannedTime(bank),{type:'number',min:10,max:360,step:1});
   const nameMode=select(nameModes,'number');
   const plan=planControls(update);
+  const rotation=rotationControls(data,update);
+  rotation.reset(roster);
   const quick=h('div',{class:'quick-start'});
   const repeatMessage=h('div',{'aria-live':'polite'});
   let missing=false;
@@ -82,14 +88,14 @@ export function setupPage(db,data,banks,loadError) {
         attendanceRows();
         repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
       })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),
-      pending&&row(resumeLink(pending,'Продолжить очередь'),muted(formatDate(pending.date)+' · '+pending.title)),
-      pending&&muted('Повтор настроек создаёт новую очередь.'),repeatMessage);
+      ...(pending?[row(resumeLink(pending,'Продолжить очередь'),muted(formatDate(pending.date)+' · '+pending.title)),
+        muted('Повтор настроек создаёт новую очередь.')]:[]),repeatMessage);
   }
   const preview=h('div',{class:'setup-preview','aria-live':'polite'});
   nameMode.addEventListener('change',update);
   const start=btn('Начать проверочную',startSession,'primary');
   function settings() {
-    return {...plan.value,reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
+    return {...plan.value,...rotation.settings(),reading:reading.valueAsNumber,answer:answer.valueAsNumber,nameMode:nameMode.value,planned:mean.valueAsNumber};
   }
   function attendanceRows(reset=false) {
     const students=numberStudents(roster?.students??[]).filter((p)=>p.active);
@@ -106,10 +112,25 @@ export function setupPage(db,data,banks,loadError) {
           resumeLink(session,'Продолжить проверочную')))))]:[]));
       continuation.hidden=!saved.length;
     }
-    attendance.replaceChildren(...(students.length?students.map((p)=>check(names.get(p.id),present.has(p.id),(value)=>{
-      if (value) present.add(p.id);else present.delete(p.id);
-      update();
-    },{'data-student':p.id})): [muted('В выбранном классе пока нет учеников.')]));
+    attendance.replaceChildren(...(students.length?students.map(p=>{
+      const toggle=btn('Не сегодня',()=>{
+        if (held.has(p.id)) held.delete(p.id);else held.add(p.id);
+        refresh();
+      },'quiet',{'data-preset-today':p.id,'aria-label':'Не сегодня · '+names.get(p.id)});
+      const mark=check(names.get(p.id),present.has(p.id),value=>{
+        if (value) present.add(p.id);
+        else {present.delete(p.id);held.delete(p.id);}
+        refresh();
+      },{'data-student':p.id});
+      function refresh(redraw=true) {
+        toggle.disabled=!present.has(p.id);
+        toggle.setAttribute('aria-pressed',String(held.has(p.id)));
+        toggle.textContent=held.has(p.id)?'✓ Не сегодня':'Не сегодня';
+        if (redraw) update();
+      }
+      refresh(false);
+      return h('div',{class:'attendance-row'},mark,toggle);
+    }): [muted('В выбранном классе пока нет учеников.')]));
     update();
   }
   function plannedTime(bank) {
@@ -135,12 +156,17 @@ export function setupPage(db,data,banks,loadError) {
     const timing=settings();
     return loadError?.message || (missing?'Подтвердите выбор доступной версии банка.':'') || picker.current.issue || (!roster?'Создайте класс, чтобы начать проверочную.':'') ||
       (!title.value.trim()||!date.value?'Заполните название и дату.':'') ||
-      selection(bank,picker.current.topics,timing,present.size) ||
+      rotation.error() || (present.size&&!eligible()?'Все присутствующие отмечены «Не сегодня». Верните хотя бы одного в очередь.':'') ||
+      selection(bank,picker.current.topics,timing,eligible()) ||
       (!Number.isInteger(timing.planned)||timing.planned<10||timing.planned>360?'Укажите 10–360 секунд для планового времени.':'');
   }
   function update() {
     selected.textContent=present.size+' из '+(roster?.students.filter((p)=>p.active).length??0);
     const timing=settings();
+    const count=eligible();
+    heldText.hidden=!held.size;
+    heldText.textContent='Не сегодня '+held.size+' · В очереди '+count;
+    rotation.update(bank,present);
     const issue=reason();
     start.disabled=!!issue||saving;
     summary.hidden=!bank;
@@ -153,21 +179,22 @@ export function setupPage(db,data,banks,loadError) {
       const questions=bank.tickets.reduce((total,ticket)=>total+ticket.blocks.reduce((n,block)=>n+block.items.length,0),0);
       description.textContent='Готовый комплект · Вопросов: '+questions+' · Билетов: '+bank.tickets.length;
     }
-    plan.capacity(present.size);
-    const n=timing.target??present.size;
-    const valid=n>0&&Number.isInteger(n)&&n<=present.size;
+    plan.capacity(count);
+    const n=timing.target??count;
+    const valid=n>0&&Number.isInteger(n)&&n<=count;
     const pace=valid&&bank&&verifiedTiming(timing.reading,timing.answer)?
       forecast(data.sessions,roster?.id,bank.key,timing,n):null;
     const size=bank?.tickets.length;
     const year=Number(roster?.name.trim().match(/^\d{1,2}(?!\d)/)?.[0]);
     const mismatch=year&&bank?.grade&&year!==Number(bank.grade);
     preview.replaceChildren(...(roster&&bank?[
-      h('p',{},h('strong',{},roster.name),' · '+bank.topics.join(', ')+' · '+nameMode.selectedOptions[0].textContent),
+      h('p',{},h('strong',{},roster.name),' · '+bank.topics.join(', ')+' · '+nameMode.selectedOptions[0].textContent+
+        (timing.distribution?.mode==='balanced'?' · Равномерно':'')),
       ...(mismatch?[h('p',{class:'setup-mismatch'},'Банк для '+bank.grade+' класса. Проверьте выбор перед стартом.')]:[])
     ]:[]));
     preview.hidden=!preview.childElementCount;
-    caption.textContent='В очереди '+present.size+' · План '+(valid?n:'—')+
-      (timing.minutes?' · '+timing.minutes+' мин':'');
+    caption.textContent='В очереди '+count+' · План '+(valid?n:'—')+
+      (timing.minutes?' · '+timing.minutes+' мин':'')+(held.size?' · Не сегодня '+held.size:'');
     overview.replaceChildren(...[
       metric('Билеты',size??'—',bank&&valid?(timing.target?'Первые выдачи: '+n+' · Резерв: ':
         'Резерв после первой выдачи каждому: ')+Math.max(0,size-n):null),
@@ -186,16 +213,17 @@ export function setupPage(db,data,banks,loadError) {
     saving=true;
     update();
     try {
-      const session=createSession(roster,bank,{present:[...present],title:title.value.trim(),date:date.value,topics:picker.current.topics,settings:settings()});
+      const session=createSession(roster,bank,{present:[...present],notToday:[...held],history:data,
+        title:title.value.trim(),date:date.value,topics:picker.current.topics,settings:settings()});
       session.lastOperation=session.id;
-      await saveSession(db,session,undefined,bank,roster.revision);
-      localSet('class',roster.id);
+      await saveSession(db,session,undefined,bank,roster.revision,data.sessions);
+      localSet('class',session.classId);
       location.assign('./assessment.html?id='+encodeURIComponent(session.id));
     } catch(e) {error.replaceChildren(notice('Проверочная не создана. '+e.message,'danger'));saving=false;update();}
   }
   function startSession() {
     if (reason()) return;
-    if (bank.tickets.length>=(settings().target??present.size)*3) {void save();return;}
+    if (bank.tickets.length>=(settings().target??eligible())*3) {void save();return;}
     modal('Малый резерв билетов',muted('При заменах банк может закончиться до завершения работы. Продолжить с текущим запасом?'),(close)=>
       btn('Начать с этим резервом',()=>{close();void save();},'primary'));
   }
@@ -206,16 +234,19 @@ export function setupPage(db,data,banks,loadError) {
       card(h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{
           roster=classes.find((c)=>c.id===id);
+          held.clear();
+          rotation.reset(roster);
           nameMode.value='number';
           attendanceRows(true);
-        })):link('Создать класс','./classes.html'),field('Дата',date)),quick),
+        })):link('Создать класс','./classes.html'),field('Дата',date)),rotation.node,quick),
       card(h('h2',{},'Банк билетов'),picker.node,description),
-      card(h('div',{class:'row between'},h('h2',{},'Присутствуют ',selected),row(
-          btn('Отметить всех',()=>attendanceRows(true),'quiet'),btn('Снять отметки',()=>{present.clear();attendanceRows();},'quiet'))),
+      card(h('div',{class:'row between'},h('div',{},h('h2',{},'Присутствуют ',selected),heldText),row(
+          btn('Отметить всех',()=>attendanceRows(true),'quiet'),btn('Снять отметки',()=>{present.clear();held.clear();attendanceRows();},'quiet'))),
+        h('p',{class:'small muted'},'Снимите галочку у отсутствующих. «Не сегодня» — ученик присутствует, но в очередь не попадёт.'),
         attendance),
       card(h('h2',{},'Название и регламент'),field('Название проверочной',title),
         h('div',{class:'grid'},field('Ознакомление, с',reading),field('Ответ, с',answer),field('Плановое среднее, с',mean),
-        field('Имя на проекторе',nameMode)),muted('Очередь перемешивается при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),
+        field('Имя на проекторе',nameMode)),muted('Очередь формируется при старте. Следующего ученика можно выбрать вручную в меню учителя.'))),
       h('aside',{class:'card setup-review'},h('h2',{},'План опроса'),summary,plan.node,caption,preview,start,overview,keyboardHelp()))];
 }
 

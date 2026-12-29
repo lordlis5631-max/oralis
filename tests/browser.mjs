@@ -13,6 +13,7 @@ import {oge2Browser} from './oge2-browser.mjs';
 import {oge9Browser} from './oge9-browser.mjs';
 import {nnBrowser} from './nn-browser.mjs';
 import {securityBrowser} from './security-browser.mjs';
+import {rotationBrowser} from './rotation-browser.mjs';
 import {lessonBrowser} from './lesson-browser.mjs';
 import {finalBrowser} from './final-browser.mjs';
 
@@ -505,6 +506,7 @@ async function layout(chrome,base,context) {
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   await mkdir(screenshots,{recursive:true});
+  if (process.argv.includes('--rotation')) return rotationBrowser(chrome,base,screenshots);
   if (process.argv.includes('--lesson')) return lessonBrowser(chrome,base,screenshots);
   if (process.argv.includes('--final')) {
     await finalBrowser(chrome,base,temp,screenshots);
@@ -559,5 +561,6 @@ await isolated(async (chrome,base,temp)=>{
   await nnBrowser(chrome,base,temp,screenshots);
   await securityBrowser(chrome,base,screenshots);
   await lessonBrowser(chrome,base,screenshots);
+  await rotationBrowser(chrome,base,screenshots);
 });
 

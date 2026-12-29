@@ -516,7 +516,8 @@ try {
       {version:'1.1.10',revision:'895d0a04ad4efaac6aa92e6337a115a026b00c8b',bankVersion:'2.1.0'},
       {version:'1.1.11',revision:'a0b46bfb4654e3d530e846c98ef6b9f8c54bc6bc',bankVersion:'2.1.0'},
       {version:'1.1.12',revision:'ee69942fb86c4b68ad4ec9d21741baff07e0b855',bankVersion:'2.1.0'},
-      {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'}
+      {version:'1.2.0',revision:'c87ca0e130f4d5105fa294aa262b84905ed80ce3',bankVersion:'2.1.0'},
+      {version:'1.2.3',revision:'83f5cc015ab7c31740e9a77453f7b94023597325',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);
