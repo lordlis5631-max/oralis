@@ -1,16 +1,14 @@
-import {h,btn,link,row,card,heading,frame,notice,muted,formatDate,labels,today} from './ui.js';
-import {openStorage,readAll,localGet,localSet,listenForLocalReset,lastBackup,trackingStart} from './storage.js';
+import {h,btn,link,row,heading,frame,notice,today} from './ui.js';
+import {openStorage,readAll,listenForLocalReset,lastBackup,trackingStart} from './storage.js';
 import {combineBanks,loadBanks,sealBank} from './bank.js';
-import {lessonProgress,deliveryText} from './lesson.js';
-import {canContinue,isLive} from './session.js';
+import {dashboard} from './home-ui.js';
 import {offlineBadge,appVersion,updateReminder} from './offline.js';
 import {lookup} from './tickets-ui.js';
 import {classesPage} from './classes-ui.js';
 import {setupPage} from './setup-ui.js';
 import {assessmentPage} from './assessment-ui.js';
-import {historyPage,historyList} from './history-ui.js';
-import {backupPage,backupReminder} from './backup-ui.js';
-import {daySummary} from './journal.js';
+import {historyPage} from './history-ui.js';
+import {backupPage} from './backup-ui.js';
 import {lockButton,securityGate,securitySettings} from './security-ui.js';
 
 const root=document.querySelector('#app');
@@ -30,51 +28,6 @@ function footer() {
   return h('footer',{class:'footer'},h('span',{'data-app-version':appVersion},'Oralis '+appVersion),badge,
     link('Резервное копирование','./backup.html','footer-action'),link('Безопасность','./backup.html#security','footer-action'),
     lockButton(gate,'footer-action'));
-}
-function dashboardDay(db,data) {
-  const {works,classes,total,done,earlier}=daySummary(data.sessions,today(),data.since);
-  const reminder=backupReminder(db,data);
-  if (!total&&!earlier) return reminder;
-  const plural=new Intl.PluralRules('ru');
-  const count=(n,one,few,many)=>n+' '+({one,few,many})[plural.select(n)];
-  const href='./history.html?journal=';
-  const details=[count(works,'проверочная','проверочные','проверочных'),
-    count(total,'оценка','оценки','оценок'),count(classes,'класс','класса','классов')];
-  return h('section',{class:'card day-summary','aria-label':'Для журнала'},
-    total>0&&h('div',{},h('h2',{},'Сегодня'),h('p',{class:'small muted'},details.join(' · '))),
-    h('div',{class:'day-links'},
-      total>0&&link('В журнале '+done+' из '+total+(total>done?' · Осталось '+(total-done)+' →':' ✓'),
-        href+(total>done?'pending':'1'),'quiet'),
-      earlier>0&&link('За прошлые дни осталось '+earlier+' →',href+'earlier','quiet')),reminder);
-}
-function dashboard(db,data) {
-  const unfinished=data.sessions.filter(canContinue).sort((a,b)=>Number(isLive(b))-Number(isLive(a))||b.updatedAt-a.updatedAt);
-  const recent=data.sessions.filter((s)=>!canContinue(s)).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,5);
-  const noticeArea=h('div',{hidden:localGet('welcome')==='seen'});
-  if (!noticeArea.hidden) {
-    noticeArea.append(notice('Списки и оценки остаются в текущем профиле браузера. Сделайте резервную копию перед очисткой данных сайта.'),
-      btn('Понятно',()=>{localSet('welcome','seen');noticeArea.remove();},'quiet'));
-  }
-  const continueCard=(s)=>{
-    const section=card(h('div',{class:'row between'},h('span',{class:'pill warning'},labels[s.state]),h('span',{class:'muted small'},formatDate(s.date))),
-      h('h2',{},s.classSnapshot.name+' · '+s.title),
-      muted(deliveryText(s)+' · Банк v'+s.bankVersion),
-      h('p',{},lessonProgress(s)),
-      s.correction&&notice('Нужно закончить исправление отметки.'),
-      row(link('Продолжить','./assessment.html?id='+encodeURIComponent(s.id),'primary')));
-    section.classList.add('accent');
-    return section;
-  };
-  return [heading('Проверочные','Система устного контроля знаний',
-    link('Новая проверочная','./assessment.html',unfinished.length?'':'primary')),noticeArea,
-    unfinished.length?h('div',{class:'continuations'},unfinished.map(continueCard)):
-      card(h('h2',{},'Подготовьте устную проверочную'),muted('Выберите класс и банк, отметьте присутствующих и задайте регламент.'),
-        row(link('К спискам классов','./classes.html'),link('Открыть банк','./bank.html','quiet'))),
-    dashboardDay(db,data),
-    h('div',{class:'split'},card(h('div',{class:'row between'},h('h2',{},'Последние проверочные'),link('Вся история','./history.html','quiet')),
-      historyList(recent,data.banks)),
-    card(h('h2',{},'Для урока'),muted('Откройте ключи на телефоне. Для работы без сети заранее дождитесь готовности на каждом устройстве.'),
-      row(link('Открыть ключи','./keys.html'),link('Резервная копия','./backup.html','quiet'))))];
 }
 
 async function start() {
@@ -117,10 +70,10 @@ async function start() {
   }
   let content;
   switch(page) {
-    case 'classes.html':content=classesPage(db,data.classes);break;
+    case 'classes.html':content=classesPage(db,data.classes,params.get('class'));break;
     case 'assessment.html':{
       combineBanks(banks,data.banks);
-      content=setupPage(db,data,banks,error);
+      content=setupPage(db,data,banks,error,params);
       break;
     }
     case 'history.html':{

@@ -9,9 +9,10 @@ import {numberStudents} from './student-names.js';
 import {studentButton} from './student-history-ui.js';
 import {studentFilter} from './student-filter.js';
 
-export function classesPage(db,initial) {
+export function classesPage(db,initial,requested=null) {
   let classes=initial.map((roster)=>({...roster,students:numberStudents(roster.students)}));
-  let active=classes.find((c)=>!c.archived)?.id??classes[0]?.id;
+  let active=requested===null?classes.find(c=>!c.archived)?.id??classes[0]?.id:
+    classes.find(c=>!c.archived&&c.id===requested)?.id;
   let showArchive=false;
   let busy=false;
   const root=h('div',{class:'stack'});
@@ -242,7 +243,8 @@ export function classesPage(db,initial) {
                 btn(p.active?'В архив':'Вернуть',()=>save({...roster,students:roster.students.map((x)=>x.id===p.id?{...x,active:!x.active}:x)}),'quiet'),
                 btn('Удалить',()=>confirmDeletion(roster,p),'quiet',{'aria-label':'Удалить '+p.fullName+' · № '+p.number})
               ))))))):muted('Список пока пуст. Импортируйте его или добавьте учеников вручную.'))
-          :card(muted('Создайте первый класс.'))));
+          :card(requested!==null&&classes.length?notice('Класс по ссылке недоступен. Выберите класс из списка.'):
+            muted('Создайте первый класс.'))));
     filter.bind(students,root.querySelectorAll('tbody tr'));
   }
   render();

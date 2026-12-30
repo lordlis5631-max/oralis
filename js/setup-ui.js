@@ -1,3 +1,4 @@
+import {setupSource} from './home.js';
 import {studentFilter,attendanceGroups} from './student-filter.js';
 import {rotationControls} from './rotation-ui.js';
 import {planControls,paceNote} from './plan-ui.js';
@@ -24,7 +25,7 @@ const nameModes=[['number','Номер ученика'],['short','Краткое
 const projectorMode=(session)=>nameModes.find(([value])=>value===session.settings.nameMode)?.[1]??'Режим не задан';
 const resumeLink=(session,label='Продолжить')=>link(label,'./assessment.html?id='+encodeURIComponent(session.id),'primary');
 
-export function setupPage(db,data,banks,loadError) {
+export function setupPage(db,data,banks,loadError,params=new URLSearchParams()) {
   const active=data.sessions.find(isLive);
   if (active) return [heading('Новая проверочная','Проведение'),card(h('h2',{},'Есть активная проверочная'),
     h('p',{},active.classSnapshot.name+' · '+active.title+' · '+projectorMode(active)),
@@ -32,7 +33,10 @@ export function setupPage(db,data,banks,loadError) {
     row(resumeLink(active),link('На главную','./index.html')))];
   const unfinished=data.sessions.filter((session)=>session.state==='unfinished').sort((a,b)=>b.updatedAt-a.updatedAt);
   const classes=data.classes.filter((c)=>!c.archived);
-  let roster=classes.find((c)=>c.id===localGet('class'))??classes[0];
+  const initial=setupSource(classes,data.sessions,params.get('class'),params.get('repeat'),localGet('class'));
+  if (initial.error) return [heading('Новая проверочная','Настройка сеанса'),notice(initial.error),
+    row(link('К выбору класса','./index.html','primary'))];
+  let roster=initial.roster;
   const picker=bankPicker(banks,{setup:true,change:changeBank});
   let bank=picker.current.bank;
   const drafts=new Map();
@@ -71,6 +75,26 @@ export function setupPage(db,data,banks,loadError) {
   const quick=h('div',{class:'quick-start'});
   const repeatMessage=h('div',{'aria-live':'polite'});
   let missing=false;
+  function repeatSettings(last) {
+    const chosen=banks.find(b=>b.key===last.bankKey&&last.topics.every(t=>b.topics.includes(t)));
+    if (!chosen) {
+      missing=true;
+      repeatMessage.replaceChildren(notice('Банк v'+last.bankVersion+' недоступен. Выберите банк и версию вручную.',
+        'warning'),btn('Выбрать текущий банк',()=>changeBank(picker.current)));
+      update();
+      return;
+    }
+    picker.openBank(banks,chosen,last.topics);
+    title.value=last.topics.join(', ');
+    date.value=today();
+    nameMode.value='number';
+    reading.value=last.settings.reading;
+    answer.value=last.settings.answer;
+    mean.value=last.settings.planned??plannedTime(chosen);
+    plan.set({...last.settings,...segment(last)});
+    attendanceRows();
+    repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
+  }
   function quickStart() {
     const last=data.sessions.filter(s=>s.classId===roster?.id&&s.state!=='cancelled').sort((a,b)=>b.createdAt-a.createdAt)[0];
     quick.hidden=!last;
@@ -79,26 +103,7 @@ export function setupPage(db,data,banks,loadError) {
     if (!last) return;
     const pending=unfinished.find(item=>item.classId===roster.id&&item.bankKey===last.bankKey);
     quick.replaceChildren(row(h('strong',{},'Быстрый старт · '+roster.name),
-      btn('Повторить настройки',()=>{
-        const chosen=banks.find(b=>b.key===last.bankKey&&last.topics.every(t=>b.topics.includes(t)));
-        if (!chosen) {
-          missing=true;
-          repeatMessage.replaceChildren(notice('Банк v'+last.bankVersion+' недоступен. Выберите банк и версию вручную.',
-            'warning'),btn('Выбрать текущий банк',()=>changeBank(picker.current)));
-          update();
-          return;
-        }
-        picker.openBank(banks,chosen,last.topics);
-        title.value=last.topics.join(', ');
-        date.value=today();
-        nameMode.value='number';
-        reading.value=last.settings.reading;
-        answer.value=last.settings.answer;
-        mean.value=last.settings.planned??plannedTime(chosen);
-        plan.set({...last.settings,...segment(last)});
-        attendanceRows();
-        repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
-      })),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),
+      btn('Повторить настройки',()=>repeatSettings(last))),h('p',{class:'muted small'},last.topics.join(', ')+' · v'+last.bankVersion+' · '+deliveryText(last)),
       ...(pending?[row(resumeLink(pending,'Продолжить очередь'),muted(formatDate(pending.date)+' · '+pending.title)),
         muted('Повтор настроек создаёт новую очередь.')]:[]),repeatMessage);
   }
@@ -241,6 +246,7 @@ export function setupPage(db,data,banks,loadError) {
   }
   for (const element of [date,title,reading,answer,mean]) element.addEventListener('input',update);
   attendanceRows(true);
+  if (initial.source) repeatSettings(initial.source);
   return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,continuation,
     h('div',{class:'split setup-layout'},h('div',{class:'stack'},
       card(h('div',{class:'grid'},

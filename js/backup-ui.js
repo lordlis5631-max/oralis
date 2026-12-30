@@ -31,7 +31,8 @@ function describeCopy(status) {
 
 export function backupReminder(db,data) {
   const status=backupStatus(data,data.lastBackup);
-  if (!status.remind) return null;
+  if (!status.remind) return status.at?h('p',{class:'home-backup small muted'},
+    'Резервная копия · '+timestamp(status.at)+(status.dirty?' · Есть изменения':'')):null;
   const text=status.at?describeCopy(status):'Сохраните полную копию данных Oralis.';
   const message=h('div',{class:'copy-reminder',role:'status'});
   const save=btn('Скачать копию',async()=>{
