@@ -184,6 +184,7 @@ export function download(data,name,type) {
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 // Прежний валидатор не знает событие предварительного пропуска.
+const needsV6=sessions=>sessions.some(s=>Array.isArray(s?.attempts)&&s.attempts.some(a=>a&&Object.hasOwn(a,'oge9')));
 const needsV5=sessions=>sessions.some(s=>Array.isArray(s.events)&&s.events.some(e=>e?.type==='preset_today'));
 export async function backup(payload,format='oralis-backup') {
   const banks=combineBanks(await Promise.all(payload.banks.map((bank)=>sealBank(bank))));
@@ -191,17 +192,18 @@ export async function backup(payload,format='oralis-backup') {
   const sessions=payload.sessions.map((session)=>normalizeLegacySession(session,byKey.get(session.bankKey)));
   const context=format==='oralis-session'&&sessions.length===1?
     sessionContext(sessions[0],byKey.get(sessions[0].bankKey)):undefined;
-  return {format,version:needsV5(sessions)?5:4,exportedAt:new Date().toISOString(),classes:payload.classes,sessions,banks,
+  return {format,version:needsV6(sessions)?6:needsV5(sessions)?5:4,exportedAt:new Date().toISOString(),classes:payload.classes,sessions,banks,
     ...(context?{context,summary:calculate(sessions[0])}:{})};
 }
 
 export async function parseBackup(text,knownBanks=[]) {
   const data=JSON.parse(text);
-  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,2,3,4,5].includes(data.version)&&
+  assertBackup(['oralis-backup','oralis-session'].includes(data?.format)&&[1,2,3,4,5,6].includes(data.version)&&
     typeof data.exportedAt==='string'&&Number.isFinite(Date.parse(data.exportedAt)), 'неподдерживаемая версия резервной копии');
   assertBackup(indexed(data.classes)&&data.classes.every((r)=>validRoster(r)&&typeof r.archived==='boolean'&&
     natural(r.revision)&&time(r.updatedAt))&&indexed(data.banks,'key')&&indexed(data.sessions), 'повреждены разделы или повторяются ID');
-  assertBackup(data.version===5||!needsV5(data.sessions),'для предварительных пропусков требуется формат 5');
+  assertBackup(data.version===6||!needsV6(data.sessions),'для разбора ответа требуется формат 6');
+  assertBackup(data.version>=5||!needsV5(data.sessions),'для предварительных пропусков требуется формат 5');
   const legacy=data.version===1;
   const banks=await Promise.all(data.banks.map((bank)=>sealBank(bank,{allowLegacy:legacy})));
   combineBanks(knownBanks,banks);

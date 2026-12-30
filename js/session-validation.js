@@ -1,3 +1,4 @@
+import {validReview} from './oge9-review.js';
 import {validDistribution} from './rotation.js';
 import {segment,planError,reached,skipTypes} from './lesson.js';
 import {verifiedTiming} from './bank.js';
@@ -273,6 +274,9 @@ export function checkSession(s,bank) {
     [...ids].every((id)=>!waiting.includes(s.attendance[id])||s.queue.includes(id)), 'несогласованная посещаемость или очередь');
   const byAttempt=checkAttempts(s,bank,ids);
   const latest=checkResults(s,ids,byAttempt);
+  for (const a of s.attempts) {
+    if (Object.hasOwn(a,'oge9')) assertBackup(validReview(s,bank,a),'повреждён разбор ответа ОГЭ № 9');
+  }
   checkEvents(s,ids,byAttempt,latest);
   checkLesson(s,bank,ids);
 

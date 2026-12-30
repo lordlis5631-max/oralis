@@ -1,3 +1,4 @@
+import {validReview,skillSummary} from './oge9-review.js';
 import {currentResult,causes} from './session.js';
 import {journalStatus,validDay} from './journal.js';
 import {responseDate} from './rotation.js';
@@ -29,6 +30,10 @@ export function studentHistory({sessions,banks},classId,studentId) {
       const row={...base,at,day:responseDate(at),ticket};
       if (result&&a.id===result.attemptId&&a.resultId===result.id) {
         const revised=s.results.some(r=>r.attemptId===a.id&&r.id!==result.id);
+        if (a.oge9&&validReview(s,bank,a)) {
+          if (a.oge9.resultId===result.id) row.marks=a.oge9.marks;
+          else row.pending=true;
+        }
         rows.push({...row,grade:result.grade,transfer:journalStatus(result,previous),
           previous:previous?.grade,corrected:revised?responseDate(result.recordedAt):''});
       } else {
@@ -78,10 +83,15 @@ export function studentSummary(rows,{subject,bankId,from,to}={},today=responseDa
       group={name:row.topic,bankId:row.bankId,count:0,sum:0,recent:[],lastDay:row.day};
       groups.set(row.bankId,group);
     }
+    if (row.marks||row.pending) (group.observations??=[]).push(row);
     group.count++;
     group.sum+=row.grade;
     if (group.recent.length<5) group.recent.unshift(row.grade);
   }
   return {answers,other,done,mean:answers.length?sum/answers.length:null,
-    topics:Array.from(groups.values(),g=>topicStats(g,today,to))};
+    topics:Array.from(groups.values(),({observations,...g})=>{
+      const stats=topicStats(g,today,to);
+      if (observations) stats.skills=skillSummary(observations);
+      return stats;
+    })};
 }
