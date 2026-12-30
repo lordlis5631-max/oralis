@@ -121,6 +121,7 @@ async function editAndRemove(page,base,original,targets,screenshots) {
   assert.ok(await page.eval(()=>document.querySelector('dialog[open]').innerText.includes('Сценариев Андрей · № 1')));
   await page.click('Отмена');
   assert.equal(session(await read(page),target.id).attendance.one,'graded');
+  await rowMenu(page,'one');
   await page.click('Аннулировать ответ');
   await page.click('Подтвердить аннулирование');
   await contains(page,'Ответ аннулирован.');
@@ -136,14 +137,14 @@ async function editAndRemove(page,base,original,targets,screenshots) {
   await page.screenshot(join(screenshots,'27-aud10-delete-answer-confirmation.png'));
   await page.click('Отмена');
   assert.deepEqual(session(await read(page),target.id),annulled);
+  await rowMenu(page,'one');
   await page.click('Удалить результат');
   await page.click('Удалить результат окончательно');
   await contains(page,'Результат удалён.');
   const after=await read(page);
   const updated=session(after,target.id);
   assert.equal(updated.attendance.one,'ungraded');
-  assert.ok(await page.eval(()=>[...document.querySelectorAll('[data-result-row="one"] .result-actions button')]
-    .every((button)=>button.disabled)));
+  assert.ok(await page.eval(()=>!document.querySelector('[data-result-row="one"] .result-actions')));
   assert.deepEqual(updated.attempts,target.attempts.filter((a)=>a.studentId==='two'));
   assert.deepEqual(updated.results,target.results.filter((r)=>r.studentId==='two'));
   assert.deepEqual(updated.usedTicketIds,target.usedTicketIds);
@@ -198,6 +199,7 @@ async function deleteWork(page,base,updated,other,classes) {
   assert.ok(await page.eval(()=>document.querySelector('dialog[open]').innerText.includes('7А · Работа для удаления · 07.12.2026')));
   await page.click('Отмена');
   assert.deepEqual(session(await read(page),updated.id),updated);
+  await page.eval(()=>[...document.querySelectorAll('.history-item')].find(item=>item.textContent.includes('Работа для удаления')).querySelector('.result-actions summary').click());
   await page.click('Удалить проверочную');
   await page.click('Удалить проверочную окончательно');
   await contains(page,'Проверочная удалена из истории.');

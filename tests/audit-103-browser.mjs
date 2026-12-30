@@ -142,7 +142,8 @@ async function removePupils(page,base,ids,before,screenshots) {
     calls:[...document.querySelectorAll('tbody tr')].map((r)=>[r.dataset.resultRow,r.cells[4].textContent])
   }));
   assert.deepEqual(results.metrics.slice(0,2),['2','3,5']);
-  await contains(page,'Распределение: 2 — 1 · 3 — 0 · 4 — 0 · 5 — 1');
+  assert.deepEqual(await page.eval(()=>[...document.querySelectorAll('.grade-bar')].map(el=>[el.firstChild.textContent,el.lastChild.textContent])),
+    [['5','1'],['4','0'],['3','0'],['2','1']]);
   assert.deepEqual(Object.fromEntries(results.calls),{one:'1',three:'3'});
   await page.screenshot(join(screenshots,'30-aud11-aud12-history-after-deletion.png'),true);
   console.log('PASS AUD-11 AUD-12: два режима удаления ученика, пересчёт ведомости, исторический вызов третьего остался № 3');

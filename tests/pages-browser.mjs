@@ -181,7 +181,7 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0'].includes(version);
+const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
   return page.eval(async ({includeActive,bankId,rotation})=>{
@@ -431,7 +431,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.equal(JSON.parse(priorSecurity).idle,60);
     assert.equal(JSON.parse(priorSecurity).remember,true);
     const ids=await seedPrevious(old,previous);
-    if(['1.3.6','1.4.0'].includes(previous.version)) ids.skills=await old.eval(async detailed=>{
+    if(['1.3.6','1.4.0','1.4.1'].includes(previous.version)) ids.skills=await old.eval(async detailed=>{
       const {openStorage,getOne,saveSession}=await import('./js/storage.js');
       const {createSession,transition}=await import('./js/session.js');
       const bank=(await (await import('./js/bank.js')).loadBanks()).find(b=>b.id==='ru-8-oge-9');
@@ -443,8 +443,8 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       if(detailed) s=(await import('./js/oge9-review.js')).setReview(s,bank,s.results[0].id,[[1,null],[0,null],[1,1]]);
       await saveSession(db,s,undefined,bank);db.close();
       return s.id;
-    },previous.version==='1.4.0');
-    if(['1.3.3','1.3.4','1.3.5','1.3.6','1.4.0'].includes(previous.version)) {
+    },['1.4.0','1.4.1'].includes(previous.version));
+    if(['1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) {
       await old.eval(async id=>{
         const {openStorage,getOne,saveTransfer}=await import('./js/storage.js');
         const {journalEntries}=await import('./js/journal.js');
@@ -454,7 +454,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         db.close();
       },ids.closed);
     }
-    if(['1.3.4','1.3.5','1.3.6','1.4.0'].includes(previous.version)) await old.eval(async()=>{
+    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) await old.eval(async()=>{
       const {openStorage,readAll,trackingStart,rememberBackup}=await import('./js/storage.js');
       const {backupIndex}=await import('./js/backup-status.js');
       const db=await openStorage();
@@ -462,6 +462,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await rememberBackup(db,backupIndex(await readAll(db),1700000000000));
       db.close();
     });
+    if(previous.version==='1.4.1') await old.eval(()=>localStorage.setItem('oralis-history-density','compact'));
     const priorData=await readData(old);
     assert.equal(priorData.sessions.length,ids.skills?4:3);
     const oldBank=priorData.banks.find(b=>b.id===previous.bankId);
@@ -491,7 +492,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(await readData(next),priorData);
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
-    if(['1.3.4','1.3.5','1.3.6','1.4.0'].includes(previous.version)){
+    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)){
       const metadata=await next.eval(async()=>{
         const {openStorage,readAll,lastBackup,trackingStart}=await import('./js/storage.js');
         const {backupStatus}=await import('./js/backup-status.js');
@@ -508,7 +509,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         .map(r=>r.grade).sort();
       assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-view section .grade')].map(n=>+n.textContent).sort()),expected);
       assert.equal(await next.eval(()=>document.querySelector('.student-overview>div:last-child strong').textContent),'1 из '+expected.length);
-      if(['1.3.5','1.3.6','1.4.0'].includes(previous.version)){
+      if(['1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)){
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-scores span')].map(n=>+n.textContent)),[5,3,5]);
         assert.equal(await next.eval(()=>document.querySelector('[data-trend]').textContent),'Колебания 3–5');
         assert.equal(await next.eval(()=>document.querySelectorAll('.student-review').length),0);
@@ -560,11 +561,11 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(resumed.queue,['audit13-4']);
       const packet=await next.eval(async data=>JSON.stringify(await (await import('./js/results.js')).backup(data)),priorData);
       const restored=await parseBackup(packet);
-      assert.equal(restored.version,previous.version==='1.4.0'?6:5);
+      assert.equal(restored.version,['1.4.0','1.4.1'].includes(previous.version)?6:5);
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v'+restored.version+' после '+previous.version);
     }
-    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0'].includes(previous.version)) {
+    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) {
       await next.click('Управление');
       await next.click('Меню учителя');
       await contains(next,'Открыть меню учителя');
@@ -588,7 +589,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('#history-from','2026-12-07');
       await next.value('#history-to','2026-12-07');
       assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
-      if(previous.version==='1.4.0'){
+      if(['1.4.0','1.4.1'].includes(previous.version)){
         await next.goto(base,true,false);
         await contains(next,'Продолжить');
         assert.equal(await next.eval(()=>document.querySelector('[aria-pressed=true][data-home-class]').dataset.homeClass),'class-0');
@@ -597,7 +598,12 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         await contains(next,'Разобрано 4/6');
         const prior=priorData.sessions.find(s=>s.id===ids.skills);
         assert.deepEqual((await readData(next)).sessions.find(s=>s.id===ids.skills),prior);
-        console.log('PASS CL08: 1.4.0 → '+version+' офлайн, главная, незавершённая работа и существующий разбор ОГЭ № 9 без изменений');
+        if(previous.version==='1.4.1'){
+          assert.deepEqual(await next.eval(()=>[localStorage.getItem('oralis-history-density'),
+            !!document.querySelector('.sheet .result-attempts'),!!document.querySelector('.history-compact')]),['compact',true,false]);
+          console.log('PASS UI07: смена сборки 1.4.1 с прежним выбором плотности, новый кэш, доступна единая ведомость');
+        }
+        console.log('PASS CL08: '+previous.version+' → '+version+' офлайн, главная, незавершённая работа и существующий разбор ОГЭ № 9 без изменений');
       } else if(ids.skills){
         const prior=priorData.sessions.find(s=>s.id===ids.skills);
         assert.equal(prior.state,'completed');
@@ -726,7 +732,8 @@ try {
       {version:'1.3.4',revision:'883cb5a58a628b2b438898214396919a2ab19362',bankVersion:'2.1.0'},
       {version:'1.3.5',revision:'8d99bf564397baa3c68e5e2898d77a443253c786',bankVersion:'2.1.0'},
       {version:'1.3.6',revision:'bb0ba4a199e20d81c2833d80724f0be495c4dd79',bankVersion:'2.1.0'},
-      {version:'1.4.0',revision:'340d16a8fae24087d8fd69e504aa9f33e7dc55ef',bankVersion:'2.1.0'}
+      {version:'1.4.0',revision:'340d16a8fae24087d8fd69e504aa9f33e7dc55ef',bankVersion:'2.1.0'},
+      {version:'1.4.1',revision:'905bee89f8962301982a096f7a86b54f5de3968d',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

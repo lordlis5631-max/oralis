@@ -138,7 +138,7 @@ export async function skillsBrowser(chrome,base,dir){
     eq(await text(p,row+'.review-status'),'Разобрано 6/6');
     console.log('PASS SK07: доступ по банку, отмена, фильтр, замена билета, отмена транзакции и повтор без потери флажка');
     await open(p);eq(await has(p,'.review-dialog .primary:disabled'),true);await escape(p);
-    await p.goto(url(2));await p.click('Компактная ведомость');
+    await p.goto(url(2));await p.size(390,844,true);
     const saved=await work(2);
     await open(p);await choose(0,1);await choose(1,0);
     assert.doesNotMatch(await text(p,'.review-summary'),/По шкале/);await save(p);
@@ -159,7 +159,7 @@ export async function skillsBrowser(chrome,base,dir){
     await escape(p);
     await click(p,'[data-result-row="p1"] .student-name');await see(p,'.student-view');
     eq(await has(p,panel),false);await escape(p);
-    console.log('PASS SK08: 320–1366 px, компактная ведомость, неполный разбор, тёзки, периоды, ссылки, 7/7 и 3/7');
+    console.log('PASS SK08: 320–1366 px, узкая ведомость, неполный разбор, тёзки, периоды, ссылки, 7/7 и 3/7');
 
     const copy=await p.eval(async()=>{
       const {openStorage,readAll}=await import('./js/storage.js');

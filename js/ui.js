@@ -34,11 +34,11 @@ export function frame(page,main,footer) {
     h('details',{class:'mobile-nav'},h('summary',{},'Разделы'),h('nav',{},links())))),
     h('main',{class:'container',id:'main'},main),footer];
 }
-export function modal(title,content,actions) {
+export function modal(title,content,actions,dismiss='Отмена') {
   const previous = document.activeElement;
   const dialog = h('dialog',{'aria-label':title},h('h2',{},title),content);
   const close = () => dialog.close();
-  dialog.append(row(btn('Отмена',close),actions(close,dialog)));
+  dialog.append(row(btn(dismiss,close),actions(close,dialog)));
   dialog.addEventListener('keydown',(event)=>{
     if(event.key==='Escape') {event.preventDefault();close();}
   });

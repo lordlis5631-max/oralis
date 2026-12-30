@@ -1,12 +1,13 @@
 import {reviewTarget,scoreMarks,setReview} from './oge9-review.js';
 import {editReview} from './oge9-review-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate,today} from './ui.js';
-import {causes,recoverableGrade,canContinue,transition,uid,isLive} from './session.js';
-import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
+import {actionMenu,attemptsButton,summaryCard} from './sheet-ui.js';
+import {recoverableGrade,canContinue,transition,uid,isLive} from './session.js';
+import {deleteSession,saveSession,getOne,readAll} from './storage.js';
 import {publicBankFile} from './bank.js';
 import {contextCaption,literatureSubject,sessionContext} from './bank-context.js';
-import {segment,countSegment,lessonProgress,deliveryText} from './lesson.js';
-import {lessonFields,historyClasses,filterHistory,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
+import {segment,lessonProgress,deliveryText} from './lesson.js';
+import {historyClasses,filterHistory,calculate,rowsFor,gradeSheet,csv,tables,resultsCsv,backup,download} from './results.js';
 import {studentButton} from './student-history-ui.js';
 import {journalPage,correctionNotice} from './journal-ui.js';
 import {xlsx,writeWorkbook} from './workbook.js';
@@ -25,11 +26,6 @@ export function historyList(sessions,banks=[],deleteEntry) {
       actionMenu('Проверочная '+s.classSnapshot.name+' · '+s.title,btn('Удалить проверочную',()=>deleteEntry(s),'danger')))))):
     muted('Проверочных пока нет.');
 }
-function actionMenu(label,...actions) {
-  return h('details',{class:'result-actions'},h('summary',{'aria-label':'Действия · '+label},'Действия'),
-    h('div',{class:'result-actions-list'},actions));
-}
-
 function transferWarning(session,studentId) {
   const marked=session.results.some(r=>r.inJournal&&(!studentId||r.studentId===studentId));
   return marked&&notice('Перенос в журнал уже отмечен. Изменения в электронный журнал нужно внести вручную.');
@@ -128,18 +124,17 @@ function archive(db,data) {
 }
 
 export function historyPage(db,data,id) {
-  const journal=new URLSearchParams(location.search).get('journal');
-  if (!id&&journal) return journalPage(db,data,journal);
+  const journalView=new URLSearchParams(location.search).get('journal');
+  if (!id&&journalView) return journalPage(db,data,journalView);
   let s=data.sessions.find((item)=>item.id===id);
   if (!s) return archive(db,data);
   const bank=data.banks.find((b)=>b.key===s.bankKey);
   if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
   let order='name';
-  let compact=localGet('history-density')==='compact';
   let writing=false;
   const root=h('div',{class:'stack'});
   const error=h('div',{'aria-live':'polite'});
-  const search=input('',{type:'search',placeholder:'Фамилия, имя или №'});
+  const search=input('',{type:'search',placeholder:'Фамилия, имя, №'});
   const period=select([['all','Вся проверочная'],['graded','Только с оценками'],['today','Сегодня'],
     ...(segment(s)?[['latest','Последний отрезок']]:[]),['date','Выбрать дату']],'all',drawRows,{id:'grade-period'});
   const date=input(today(),{type:'date',id:'grade-date',oninput:drawRows});
@@ -147,16 +142,20 @@ export function historyPage(db,data,id) {
   const selection=h('p',{class:'small muted','aria-live':'polite'});
   const selectedPeriod=()=>period.value==='today'?today():period.value==='date'?date.value:period.value;
   const subset=()=>period.value!=='all'||!!search.value.trim();
+  const journal=link('Для журнала','./history.html?journal=1','quiet');
   const table=h('div',{class:'table-scroll results-table',tabindex:'0','aria-label':'Таблица результатов'});
   search.addEventListener('input',drawRows);
   function drawRows() {
     dayField.hidden=period.value!=='date';
     const rows=rowsFor(s,bank,order,search.value,selectedPeriod());
+    const lastDay=rows.reduce((latest,r)=>r.day>latest?r.day:latest,'');
+    journal.hidden=!lastDay||s.state==='cancelled';
+    journal.href='./history.html?journal=1&work='+encodeURIComponent(s.id)+'&day='+lastDay;
+    journal.title='Все отметки класса за '+formatDate(lastDay);
     selection.hidden=!subset();
     selection.textContent='Строк в выборке — '+rows.length+'. XLSX и CSV — по выборке. JSON и сводка — вся работа.';
     table.scrollTop=0;
-    const getNumber=(attempt)=>bank.tickets.find((t)=>t.id===attempt.ticketId)?.number??'';
-    const columns=compact?['ФИ','Отметка']:['ФИ','Отметка','Статус','Билет','Вызов','Ответ, с','Замены','Подробности'];
+    const columns=['Отметка','ФИ','Статус','Билет','Вызов','Ответ, с','Замены','Подробности'];
     table.replaceChildren(h('table',{},
       h('thead',{},h('tr',{},columns.map((name)=>h('th',{scope:'col'},name)))),
       h('tbody',{},rows.map((r)=>{
@@ -169,28 +168,19 @@ export function historyPage(db,data,id) {
           'quiet',{'data-review':r.student.id});
         const status=review&&h('span',{class:'small muted review-status'},
           target.pending?'Сверить разбор':'Разобрано '+scoreMarks(review.marks).checked+'/6');
-        const actions=s.state==='completed'?actionMenu(r.name,detail,
-          !prior&&btn('Исправить отметку',()=>correct(r),'quiet',{disabled:!r.result}),
-          btn('Аннулировать ответ',()=>confirmResultChange(r,'annulResult'),'',{disabled:!r.result}),
-          btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger',{disabled:!r.attempts.length})):detail?actionMenu(r.name,detail):null;
-        const details=r.attempts.length?h('details',{class:'result-attempts'},
-          h('summary',{},'Попытки ('+r.attempts.length+')'),
-          r.result&&h('p',{},(r.day?'Ответ '+formatDate(r.day):'Дата ответа неизвестна')+
-            (r.part?' · Отрезок '+r.part:'')+(r.corrected?' · Исправлено '+formatDate(r.corrected):'')),
-          h('ul',{},r.attempts.map((a)=>h('li',{},getNumber(a)+' · '+(labels[a.status]??a.status)+
-            (causes[a.reason]?' · '+causes[a.reason]:'')))),
-          s.events.filter((e)=>e.studentId===r.student.id&&['undo','grade','result_annulled'].includes(e.type)&&e.prior!=null)
-            .map((e)=>h('p',{class:'small'},e.type==='result_annulled'?'Ответ аннулирован · прежняя отметка '+e.prior:
-              e.type==='undo'?'Отмена отметки '+e.prior:e.prior+' → '+e.value+' · '+e.reason)),
-          s.state!=='completed'&&r.result&&btn('Исправить отметку',()=>correct(r),'quiet')):null;
-        const mark=h('td',{class:'grade'},prior?btn('Восстановить',()=>restore(r,prior),'quiet'):r.result?.grade??'');
+        const editable=s.state==='completed';
+        const actions=actionMenu(r.name,detail,
+          !prior&&r.result&&(editable||s.state==='unfinished')&&btn('Исправить отметку',()=>correct(r),'quiet'),
+          editable&&r.result&&btn('Аннулировать ответ',()=>confirmResultChange(r,'annulResult'),'quiet'),
+          editable&&r.attempts.length&&btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger'));
         const person=studentButton(db,s.classId,s.classSnapshot.name,r.student,r.name);
-        const rowProps={'data-result-row':r.student.id};
-        return compact?
-          h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},person),
-            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details,status,actions)),mark):
-          h('tr',rowProps,h('td',{},person),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
-            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details,status,actions));
+        return h('tr',{'data-result-row':r.student.id},
+          h('td',{class:'grade'},r.result&&h('span',{},r.result.grade)),
+          h('td',{class:'sheet-person'},person,r.status!=='graded'&&h('span',{class:'sheet-short-status small muted'},labels[r.status]),status,
+            prior&&btn('Восстановить',()=>restore(r,prior),'quiet sheet-restore')),
+          h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
+          h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),
+          h('td',{},h('div',{class:'sheet-tools'},attemptsButton(s,r,bank),actions)));
       }))));
     if (!rows.length) table.append(muted(period.value==='date'&&!date.value?'Выберите дату ответа.':'По запросу ничего не найдено.'));
   }
@@ -202,17 +192,18 @@ export function historyPage(db,data,id) {
       const next=review?setReview(s,bank,command.resultId,command.marks):transition(s,command,bank);
       next.lastOperation=uid();
       s=await saveSession(db,next,s.revision);
+      const top=table.scrollTop;
       close();
-      if (review) {
-        const top=table.scrollTop,left=table.scrollLeft;
-        drawRows();
-        table.scrollTo(left,top);
-        const item=[...table.querySelectorAll('[data-result-row]')].find(el=>el.dataset.resultRow===command.studentId);
-        item?.querySelector('.result-actions summary')?.focus({preventScroll:true});
-        return;
+      if (review) drawRows();
+      else {
+        render();
+        error.replaceChildren(notice(confirmation,'success'));
       }
-      render();
-      error.replaceChildren(notice(confirmation,'success'));
+      table.scrollTop=top;
+      const item=[...table.querySelectorAll('[data-result-row]')].find(el=>el.dataset.resultRow===command.studentId);
+      const focus=item?.querySelector('.result-actions summary')??item?.querySelector('.student-name')??search;
+      focus.focus({preventScroll:true});
+      focus.scrollIntoView({block:'nearest'});
     } catch(e){message.replaceChildren(notice(e.message,'danger'));}
     finally {writing=false;}
   }
@@ -282,14 +273,8 @@ export function historyPage(db,data,id) {
       download(JSON.stringify(await publicBankFile(bank),null,2),'oralis-bank-'+work+'v'+bank.version+'.json','application/json');
     } catch (e) {error.replaceChildren(notice('Файл банка не создан. '+e.message,'danger'));}
   }
-  function render(focusMode=false) {
+  function render() {
     const m=calculate(s);
-    root.classList.toggle('history-compact',compact);
-    const density=btn(compact?'Полная ведомость':'Компактная ведомость',()=>{
-      compact=!compact;
-      localSet('history-density',compact?'compact':'full');
-      render(true);
-    },'',{'aria-pressed':String(compact)});
     const exports=row(...['xlsx','csv','json'].map((format)=>btn(format.toUpperCase(),()=>exportAs(format),format==='xlsx'?'primary':'')),
       btn('Скачать банк для ключей',exportBank,'quiet'));
     root.replaceChildren(heading(s.classSnapshot.name+' · '+s.title,formatDate(s.date)+' · '+describe(sessionContext(s,bank)),
@@ -298,30 +283,18 @@ export function historyPage(db,data,id) {
       row(h('span',{class:'pill '+(s.state==='completed'?'success':'')},labels[s.state])),error,
       correctionNotice([s])??'',
       s.correction?notice('Исправление не закончено. Продолжите проверочную, чтобы вернуть или изменить отметку.'):'',
-      !compact?h('div',{class:'metrics'},
+      h('div',{class:'metrics'},
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),
         metric('Средняя отметка',fmt(m.mean),'Оценено '+m.checked),
         metric('Успешность 3–5',fmt(m.success,percent),'Среди '+m.checked+' оценённых'),
-        metric('Замены',m.replaced,'Из '+m.issued+' выдач · '+fmt(m.ratio,percent))):
-        muted('Опрошено '+m.checked+' из '+m.present+' · Средняя отметка '+fmt(m.mean)),
-      card(h('div',{class:'row between'},h('h2',{},'Ведомость'),density),
-      !compact&&exports,
+        metric('Замены',m.replaced,'Из '+m.issued+' выдач · '+fmt(m.ratio,percent))),
+      h('section',{class:'card sheet'},h('div',{class:'row between'},h('h2',{},'Ведомость'),journal),
+      exports,
       h('div',{class:'grid history-filters'},field('Поиск ученика',search),
         field('Порядок',select([['name','По алфавиту'],['call','По порядку вызова']],order,(value)=>{order=value;drawRows();})),
         field('Показать',period),dayField),selection,
-      table,compact&&h('details',{},h('summary',{},'Экспорт и банк для ключей'),exports)),
-      card(h('h2',{},'Сводка работы'),h('strong',{},lessonProgress(s)),
-        h('div',{class:'lesson-summary'},lessonFields(s,m).map(([label,value])=>h('p',{},label+' · ',h('strong',{},value)))),
-        s.segments?.length>1&&h('details',{},h('summary',{},'Все отрезки'),
-          s.segments.map((part,i)=>h('p',{},'Отрезок '+(i+1)+' · '+countSegment(s,part)+' из '+(part.target??part.capacity)+
-            ' · '+(part.accurate?Math.round(part.spent/1000)+' с':'время недоступно')))),h('div',{class:'grid'},
-        h('div',{class:'stack'},h('p',{},'Отсутствовали: '+m.absent+' · не оценены: '+m.ungraded+' · отложены: '+m.deferred),
-          h('p',{},'Доля 4–5 среди '+m.checked+' оценённых: '+fmt(m.quality,percent)),
-          h('p',{},'Распределение: '+Object.entries(m.distribution).map(([g,n])=>g+' — '+n).join(' · ')),
-          h('p',{},'Среднее активное время: '+(m.answerMean===null?empty:fmt(m.answerMean/1000)+' с')+' · достоверных попыток: '+m.answerCount)),
-        h('div',{class:'stack'},h('h3',{},'Причины замен'),Object.entries(m.replacementReasons).map(([reason,n])=>h('p',{},causes[reason]+': '+n))))));
+      table),summaryCard(s,m,fmt(m.quality,percent)));
     drawRows();
-    if (focusMode) density.focus();
   }
   render();
   return root;

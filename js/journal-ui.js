@@ -17,7 +17,9 @@ export function journalPage(db,data,view) {
   const banks=new Map(data.banks.map(b=>[b.key,b.subject]));
   const ordered=[...data.sessions].sort((a,b)=>a.createdAt-b.createdAt);
   const byWork=new Map(ordered.map(s=>[s.id,journalEntries(s)]));
-  const saved=history.state?.oralisJournal;
+  const params=new URLSearchParams(location.search);
+  const source=byWork.get(params.get('work'))?.find(e=>e.day&&e.day===params.get('day'));
+  const saved=history.state?.oralisJournal??(source?{classId:source.session.classId,day:source.day}:null);
   const yesterday=new Date(today()+'T00:00:00Z');
   yesterday.setUTCDate(yesterday.getUTCDate()-1);
   const initial={changes:'changed',pending:'pending',earlier:'period'}[view]??'all';
@@ -127,8 +129,8 @@ export function journalPage(db,data,view) {
       'aria-label':hint+' · '+name+' · '+result.grade,'data-result':result.id,'data-work':entry.session.id,
       onfocus:e=>{cursor=e.target;},onchange:e=>save(entry,e.target)});
     return h('div',{class:'journal-row','data-transfer':status},
-      h('span',{},name),
       h('span',{class:'journal-grade numeric'},change&&h('span',{class:'small'},before),h('strong',{},result.grade)),
+      h('span',{},name),
       h('label',{title:hint},box));
   }
 

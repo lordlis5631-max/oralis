@@ -20,8 +20,8 @@ const networkOff={offline:true,latency:0,downloadThroughput:0,uploadThroughput:0
 async function compactHistory(page,base,id,screenshots) {
   await page.size(680,900);
   await page.goto(base+'history.html?id='+id);
-  await page.click('Компактная ведомость');
-  assert.equal(await page.eval(()=>document.querySelectorAll('thead th').length),2);
+  const columns=()=>page.eval(()=>[...document.querySelectorAll('thead th')].filter(th=>th.offsetWidth).length);
+  assert.equal(await columns(),3);
   assert.ok(await noOverflow(page));
   assert.ok(await page.eval(()=>{
     const table=document.querySelector('.results-table');
@@ -33,16 +33,19 @@ async function compactHistory(page,base,id,screenshots) {
   }));
   await page.screenshot(join(screenshots,'18-history-compact-680.png'));
   await page.value('input[type=search]','Примеров Даниил');
-  const names=await page.eval(()=>[...document.querySelectorAll('.compact-person>div:first-child')].map((node)=>node.textContent));
+  const names=await page.eval(()=>[...document.querySelectorAll('.sheet-person .student-name')].map((node)=>node.textContent));
   assert.deepEqual(names,['Примеров Даниил · № 3','Примеров Даниил · № 4']);
-  await page.eval(()=>{document.querySelector('tbody .result-attempts').open=true;document.querySelector('tbody .result-actions').open=true;});
+  await page.eval(()=>document.querySelector('tbody .result-attempts').click());
+  await contains(page,'Билет');
+  await page.click('Закрыть');
+  await page.eval(()=>document.querySelector('tbody .result-actions summary').click());
   await contains(page,'Исправить отметку');
   await page.screenshot(join(screenshots,'19-history-duplicate-names.png'));
   await page.goto(base+'history.html?id='+id);
-  assert.ok(await page.eval(()=>!!document.querySelector('.history-compact')));
-  await page.click('Полная ведомость');
-  assert.equal(await page.eval(()=>document.querySelectorAll('thead th').length),8);
-  console.log('PASS UI: двухколоночная ведомость в окне 680 px, закреплённая шапка, попытки, различение двух совпадающих ФИ');
+  assert.equal(await columns(),3);
+  await page.size(1366,768);
+  assert.equal(await columns(),8);
+  console.log('PASS UI: адаптивная ведомость в окнах 680 и 1366 px, закреплённая шапка, попытки и тёзки');
 }
 
 async function startExhaustion(chrome,base) {

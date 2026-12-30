@@ -207,7 +207,9 @@ async function dashboard(chrome,base,dir) {
   await p.click('Завершить проверочную');
   await p.eval(()=>document.querySelector('dialog .primary').click());
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
-  await text(p,'За отрезок 5 из 5 · За всю проверочную 11 из 22');
+  await text(p,'Сводка работы');
+  const totals=await p.eval(()=>Object.fromEntries([...document.querySelectorAll('.work-summary dt')].map(label=>[label.textContent,label.nextElementSibling.textContent])));
+  eq(totals['За последний отрезок'],'5 из 5');eq(totals['С отметкой'],'11 из 22');
   await text(p,'Не опрошен');await shot('results',true);
   await verifyJournal(p,dir);
   console.log('PASS A/S/D, Backspace, N, кнопки на 360 и 1024, продолжение той же проверочной на 360/1024/1366');
@@ -481,11 +483,11 @@ async function verifyJournal(p,dir) {
       csv.trim().split('\r\n').length-1,csv.includes('Дата ответа'),saved.results.filter(r=>r.supersededAt===null).length];
   });
   eq(exported,[['Ведомость'],expected,[3,3,3,3,3],5,true,11]);
-  await p.click('Компактная ведомость');eq(await rows(),5);
-  eq(await p.eval(()=>document.querySelectorAll('th').length),2);
+  await p.size(780,820);eq(await rows(),5);
+  eq(await p.eval(()=>[...document.querySelectorAll('th')].filter(t=>t.offsetWidth).map(t=>t.textContent)),['Отметка','ФИ','Подробности']);
   for (const w of [780,360]) {
     await p.size(w,820,w===360);assert.ok(await fit(p));
-    await p.eval(()=>document.querySelector('.history-compact .card').scrollIntoView());
+    await p.eval(()=>document.querySelector('.card.sheet').scrollIntoView());
     await p.screenshot(join(dir,'65-journal-'+w+'.png'));
   }
   await p.size(1366,768);

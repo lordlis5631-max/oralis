@@ -83,8 +83,9 @@ async function backups(chrome,source,sourceContext,base,temp) {
   await clean.value('dialog[open] input','Сверка с ответом');
   await clean.click('Подтвердить изменение');
   await until(async ()=>(await read(clean)).sessions[0].events.some((e)=>e.reason==='Сверка с ответом'),'сохранение исправления');
-  await clean.eval(()=>{for(const element of document.querySelectorAll('tbody details')) element.open=true;});
+  await clean.eval(id=>[...document.querySelectorAll('tbody tr')].find(r=>r.dataset.resultRow===id).querySelector('.result-attempts').click(),chosen.studentId);
   await contains(clean,'Сверка с ответом');
+  await clean.click('Закрыть');
   const corrected=(await read(clean)).sessions[0];
   assert.ok(corrected.events.some((e)=>e.prior===2&&e.value===4&&e.studentId===chosen.studentId));
   assert.equal(corrected.results.filter((r)=>r.supersededAt===null).length,baseline.length);

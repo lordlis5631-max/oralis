@@ -1,7 +1,7 @@
 import {combineBanks,normalizeNumber,parsePublicBank,publicTicket} from './bank.js';
 import {bankContext,contextScope,contextCaption,literatureRubric,literatureSubject,standardZero} from './bank-context.js';
 import {bankPicker} from './bank-picker.js';
-import {h,btn,row,card,field,input,logo,muted,notice} from './ui.js';
+import {h,btn,row,card,field,input,logo,muted,notice,link} from './ui.js';
 import {localGet,localSet,saveBank} from './storage.js';
 
 function promptText({prompt,request}) {
@@ -194,7 +194,7 @@ export function lookup(banks,mobile,db) {
   render();
   const bankControls=mobile?h('details',{class:'bank-disclosure',open:picker.current.bank?null:''},
     h('summary',{},bankCaption),picker.node):picker.node;
-  return [mobile&&h('header',{class:'key-top'},logo()),
+  return [mobile&&h('header',{class:'key-top'},logo(),link('На главную','./index.html','quiet key-home')),
     h('div',{class:mobile?'key-main stack':'stack'},
       h('h1',{},mobile?'Ключи к билетам':'Банк билетов'),
       h('section',{class:mobile?'card key-search':'card'},bankControls,!mobile&&meta,

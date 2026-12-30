@@ -68,9 +68,9 @@ async function correct(p,base,id,student,grade){
   await p.goto(base+'history.html?id='+id);
   const clean=()=>p.eval(()=>!document.body.innerText.split('\n').some(text=>['null','false','undefined'].includes(text.trim())));
   assert.ok(await clean(),'нет служебного текста в ведомости');
-  await p.click('Компактная ведомость');
-  assert.ok(await clean(),'нет служебного текста в компактной ведомости');
-  await p.click('Полная ведомость');
+  await p.size(390,844,true);
+  assert.ok(await clean(),'нет служебного текста в узкой ведомости');
+  await p.size(1366,768);
   await click(p,'[data-result-row="'+student+'"] .result-actions summary');
   await p.click('Исправить отметку');
   await see(p,'Перенос в журнал уже отмечен');
@@ -92,8 +92,8 @@ async function layout(p,dir){
     eq(overflow,[],'Ширина '+w+' '+JSON.stringify(overflow));
     assert.ok(await p.eval(()=>document.querySelector('.journal-warning .button').offsetHeight<=44),'Сверить в одну строку · '+w);
     assert.ok(await p.eval(()=>[...document.querySelectorAll('.journal-row')].every(row=>{
-      const [name,grade,check]=Array.from(row.children,e=>e.getBoundingClientRect());
-      return name.right<=grade.left&&grade.right<=check.left&&check.width>=44&&check.height>=44;
+      const [grade,name,check]=Array.from(row.children,e=>e.getBoundingClientRect());
+      return grade.right<=name.left&&name.left-grade.right<=10&&name.right<=check.left&&check.width>=44&&check.height>=44;
     })));
     if([1366,640,390,320].includes(w))await p.screenshot(join(dir,'70-journal-'+w+'.png'));
   }

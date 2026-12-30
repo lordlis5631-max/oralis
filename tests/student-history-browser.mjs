@@ -134,7 +134,7 @@ export async function studentBrowser(chrome,base,dir){
     await p.goto(base+'history.html?id='+ids[0]);
     const trigger='[data-result-row="s0"] .student-name';
     await start(trigger);eq(await count(p,answer),8);
-    await close();await p.click('Компактная ведомость');
+    await close();await p.size(390,844,true);
     await start(trigger);eq(await count(p,answer),8);
     const href=await p.eval(()=>document.querySelector('.student-answer a').href);
     eq(href,base+'history.html?id='+ids[7]);
@@ -160,7 +160,7 @@ export async function studentBrowser(chrome,base,dir){
     assert.match(await text(p),/Тест После Переименования/);
     await close();
     eq(p.issues,[]);
-    console.log('PASS P08: полная и компактная ведомости, переход к работе, отсутствие записи при просмотре, удаление результата, переименование и архив');
+    console.log('PASS P08: ведомость в широком и узком окне, переход к работе, отсутствие записи при просмотре, удаление результата, переименование и архив');
   }finally{await p.close();}
   await analyticsBrowser(chrome,base,dir);
 }
