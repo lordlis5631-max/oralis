@@ -1,10 +1,11 @@
+import {planRosterDeletion} from '../js/roster.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSession,transition} from '../js/session.js';
 import {setTransferred,journalEntries} from '../js/journal.js';
 import {studentHistory,studentSummary} from '../js/student-history.js';
 import {reviewTarget,scoreMarks,setReview,validReview,emptyMarks} from '../js/oge9-review.js';
-import {backup,parseBackup,calculate,rowsFor} from '../js/results.js';
+import {backup,parseBackup,calculate,rowsFor,tables,resultsCsv} from '../js/results.js';
 import {bankFixture} from './literature-fixtures.mjs';
 
 const {bank}=await bankFixture('ru-8-oge-9'),{bank:other}=await bankFixture('ru-8-oge-2');
@@ -138,4 +139,39 @@ test('SK06 · Резервная копия и отдельная ведомос
   const o=work(1,'completed',other);
   o.attempts[0].oge9={...v.attempts[0].oge9,resultId:o.results[0].id,attemptId:o.attempts[0].id,ticketId:o.attempts[0].ticketId};
   await assert.rejects(parseBackup(JSON.stringify(await backup(payload(o,other)))),/разбор/);
+});
+
+test('SK13 · Продолжение с открытым билетом после разбора двух ответов и восстановления копии',async()=>{
+  const lesson=step(step(work(1,null),'open'),'unfinished');
+  const detailed=mark(mark(lesson,all),some,1);
+  const saved=await round(detailed);
+  eq(saved.currentAttemptId,lesson.currentAttemptId);
+  eq(saved.attempts.at(-1),lesson.attempts.at(-1));
+  const resumed=step(saved,'begin');
+  eq(resumed.currentStudentId,'c');
+  eq(resumed.currentAttemptId,lesson.currentAttemptId);
+  const finished=step(resumed,'grade',{grade:3});
+  eq(finished.state,'completed');
+  eq(finished.results.map(r=>r.grade),[4,4,3]);
+  eq(finished.usedTicketIds,lesson.usedTicketIds);
+  eq(finished.attempts.length,3);
+  eq(skills([finished],'c'),undefined);
+  eq(skills([finished],'b').items[1].total,0);
+  eq(skills([finished],'a').items[1].correct,3);
+  eq(await round(finished),finished);
+});
+test('SK14 · Таблицы и CSV не меняются. Окончательное удаление ученика убирает только его разбор',async()=>{
+  const s=work(),v=mark(mark(s,all),some,1);
+  const sheets=tables(v,bank);
+  eq(sheets,tables(s,bank));
+  eq(resultsCsv(v,bank,sheets.Ведомость),resultsCsv(s,bank,tables(s,bank).Ведомость));
+  const group={id:'8',name:'8Т',students,revision:1};
+  const options={studentId:'a',mode:'erase'};
+  const {updateSessions:[erased]}=planRosterDeletion(group,[v],options,s.updatedAt+100);
+  eq(erased.attempts.map(a=>a.oge9),[v.attempts[1].oge9]);
+  eq(erased.usedTicketIds,v.usedTicketIds);
+  eq(skills([erased],'a'),undefined);
+  eq(skills([erased],'b'),skills([v],'b'));
+  eq(await round(erased),erased);
+  assert.throws(()=>planRosterDeletion(group,[mark(work(1,'unfinished'))],options));
 });
