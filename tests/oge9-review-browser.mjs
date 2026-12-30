@@ -113,7 +113,8 @@ export async function skillsBrowser(chrome,base,dir){
     await choose(0,1);
     eq(await has(p,'.review-choice[aria-pressed=true]'),false);
     await p.click('Всё верно');await escape(p);eq(await work(1),before);
-    await click(p,row+'[data-review]');
+    eq(await has(p,row+'.result-actions[open]'),false);
+    await open(p);
     await p.click('Всё верно');
     assert.match(await text(p,'.review-summary'),/По шкале — 5 · В ведомости — 4/);
     await choose(3,0);await choose(5,0);
