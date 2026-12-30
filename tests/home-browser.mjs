@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {setTimeout as wait} from 'node:timers/promises';
 import {join} from 'node:path';
 import {until} from './chromium.mjs';
 
@@ -152,5 +153,54 @@ export async function homeBrowser(chrome,base,dir) {
     eq(await p.eval(()=>!!document.querySelector('.setup-layout')),false);
     eq(p.issues,[]);
     console.log('PASS CL07: активный черновик, две очереди в одном классе, нет второго старта, 10 классов, длинные строки и безопасный вывод');
+  }finally{await p.close();}
+  await repeatLesson(chrome,base);
+}
+
+async function repeatLesson(chrome,base) {
+  const p=await chrome.tab(await chrome.context());
+  const shown=t=>until(()=>p.eval(t=>document.body.innerText.includes(t),t),t);
+  try{
+    await p.size(1024,768);await p.goto(base);
+    await until(()=>p.eval(()=>!!navigator.serviceWorker.controller),'SW');
+    await p.click('Понятно');await seed(p);
+    await p.call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await p.goto(base);
+    await p.click('8А');
+    // Имитируем изменение состава класса между показом карточки и открытием настроек.
+    await p.eval(async()=>{
+      const {openStorage,getOne,saveClass}=await import('./js/storage.js');
+      const db=await openStorage(),r=await getOne(db,'classes','class-2');
+      r.students[0].active=false;
+      await saveClass(db,r,r.revision);db.close();
+    });
+    const before=await state(p);
+    await go(p,'Повторить настройки','.setup-layout');
+    eq(await p.eval(()=>document.querySelectorAll('.attendance-row input:checked').length),27);
+    await p.click('Начать проверочную');await shown('Вызвать первого ученика');
+    await go(p,'Вызвать первого ученика','.call-screen');
+    const id=await p.eval(()=>new URL(location.href).searchParams.get('id'));
+    const saved=async()=> (await state(p)).sessions.find(s=>s.id===id);
+    const first=await saved();
+    eq([first.classId,first.bankVersion,first.settings.nameMode,first.settings.target,first.settings.minutes,
+      first.queue.length,first.queue.includes('r2-0'),first.queue.includes('r2-27')],['class-2','2.0.0','number',5,7,27,false,true]);
+    await p.key('Enter');await see(p,'.ticket-number');await wait(500);
+    await p.key('5','Digit5');await see(p,'.call-screen');
+    await p.key('Escape');await shown('Открыть меню учителя');
+    await p.click('Открыть меню учителя');await p.click('Сохранить и закончить урок');
+    await shown('Проверочная сохранена');await go(p,'На главную','.home');
+    eq(await selected(p),'class-2');
+    assert.match(await text(p,'.home-work'),/Опрошено 1 из 27/);
+    const paused=await saved();
+    eq([paused.state,paused.queue.length,paused.results[0].grade],['unfinished',26,5]);
+    await p.click('7Г');await p.click('8А');await p.click('Продолжить');
+    await shown('Продолжить текущий отрезок');
+    await go(p,'Продолжить текущий отрезок','.call-screen');
+    const restored=await saved();
+    eq(restored.state,'calling');eq(restored.candidateId,paused.queue[0]);
+    for(const k of ['queue','attempts','usedTicketIds','results'])eq(restored[k],paused[k]);
+    eq((await state(p)).sessions.filter(s=>s.id!==id),before.sessions);
+    eq(p.issues,[]);
+    console.log('PASS CL09: офлайн из карточки после правки списка, 27 в очереди, оценка 5, возврат через другой класс, 26 в очереди, попытка одна, исходные ведомости неизменны');
   }finally{await p.close();}
 }
