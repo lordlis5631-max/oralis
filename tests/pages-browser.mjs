@@ -181,7 +181,7 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5'].includes(version);
+const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
   return page.eval(async ({includeActive,bankId,rotation})=>{
@@ -431,7 +431,19 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.equal(JSON.parse(priorSecurity).idle,60);
     assert.equal(JSON.parse(priorSecurity).remember,true);
     const ids=await seedPrevious(old,previous);
-    if(['1.3.3','1.3.4','1.3.5'].includes(previous.version)) {
+    if(previous.version==='1.3.6') ids.skills=await old.eval(async()=>{
+      const {openStorage,getOne,saveSession}=await import('./js/storage.js');
+      const {createSession,transition}=await import('./js/session.js');
+      const bank=(await (await import('./js/bank.js')).loadBanks()).find(b=>b.id==='ru-8-oge-9');
+      const db=await openStorage(),group=await getOne(db,'classes','class-0');
+      let s=createSession(group,bank,{title:'Практика',date:'2026-12-06',present:['audit13-2'],topics:bank.topics,
+        settings:{reading:10,answer:60,nameMode:'number'}},()=>.999,Date.now()-120000);
+      for (const cmd of [{type:'begin'},{type:'open'},{type:'grade',grade:4}])
+        s=transition(s,cmd,bank,{now:s.updatedAt+1000,elapsed:500,rng:()=>.999});
+      await saveSession(db,s,undefined,bank);db.close();
+      return s.id;
+    });
+    if(['1.3.3','1.3.4','1.3.5','1.3.6'].includes(previous.version)) {
       await old.eval(async id=>{
         const {openStorage,getOne,saveTransfer}=await import('./js/storage.js');
         const {journalEntries}=await import('./js/journal.js');
@@ -441,7 +453,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         db.close();
       },ids.closed);
     }
-    if(['1.3.4','1.3.5'].includes(previous.version)) await old.eval(async()=>{
+    if(['1.3.4','1.3.5','1.3.6'].includes(previous.version)) await old.eval(async()=>{
       const {openStorage,readAll,trackingStart,rememberBackup}=await import('./js/storage.js');
       const {backupIndex}=await import('./js/backup-status.js');
       const db=await openStorage();
@@ -450,8 +462,8 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       db.close();
     });
     const priorData=await readData(old);
-    assert.equal(priorData.sessions.length,3);
-    const [oldBank]=priorData.banks;
+    assert.equal(priorData.sessions.length,ids.skills?4:3);
+    const oldBank=priorData.banks.find(b=>b.id===previous.bankId);
     assert.equal(oldBank.version,previous.bankVersion??'2.0.0');
     await old.eval(async (key)=>(await import('./js/storage.js')).localSet('key-bank',key),oldBank.key);
     const [priorCache]=await old.eval(()=>caches.keys());
@@ -478,7 +490,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(await readData(next),priorData);
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
-    if(['1.3.4','1.3.5'].includes(previous.version)){
+    if(['1.3.4','1.3.5','1.3.6'].includes(previous.version)){
       const metadata=await next.eval(async()=>{
         const {openStorage,readAll,lastBackup,trackingStart}=await import('./js/storage.js');
         const {backupStatus}=await import('./js/backup-status.js');
@@ -495,7 +507,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         .map(r=>r.grade).sort();
       assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-view section .grade')].map(n=>+n.textContent).sort()),expected);
       assert.equal(await next.eval(()=>document.querySelector('.student-overview>div:last-child strong').textContent),'1 из '+expected.length);
-      if(previous.version==='1.3.5'){
+      if(['1.3.5','1.3.6'].includes(previous.version)){
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-scores span')].map(n=>+n.textContent)),[5,3,5]);
         assert.equal(await next.eval(()=>document.querySelector('[data-trend]').textContent),'Колебания 3–5');
         assert.equal(await next.eval(()=>document.querySelectorAll('.student-review').length),0);
@@ -505,7 +517,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
           return box.top>=0&&box.bottom<=innerHeight;
         }));
         await screenshot(next,'73-upgrade');
-        console.log('PASS M09: динамика 5 → 3 → 5 из старых оценок без повторного ввода после 1.3.5');
+        console.log('PASS M09: динамика 5 → 3 → 5 из старых оценок без повторного ввода после '+previous.version);
       } else await screenshot(next,'72-upgrade');
       await next.key('Escape');
       assert.deepEqual(await readData(next),priorData);
@@ -551,7 +563,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v5 после '+previous.version);
     }
-    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5'].includes(previous.version)) {
+    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6'].includes(previous.version)) {
       await next.click('Управление');
       await next.click('Меню учителя');
       await contains(next,'Открыть меню учителя');
@@ -575,6 +587,35 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('#history-from','2026-12-07');
       await next.value('#history-to','2026-12-07');
       assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
+      if(ids.skills){
+        const prior=priorData.sessions.find(s=>s.id===ids.skills);
+        assert.equal(prior.state,'completed');
+        await next.goto(base+'history.html?id='+ids.skills,true,false);
+        await next.eval(()=>document.querySelector('[data-result-row="audit13-2"] .student-name').click());
+        await until(()=>next.eval(()=>!!document.querySelector('.student-overview')),'старый ответ ОГЭ № 9');
+        assert.equal(await next.eval(()=>!!document.querySelector('.student-skills')),false);
+        await next.key('Escape');
+        await next.eval(()=>document.querySelector('[data-result-row="audit13-2"] .result-actions summary').click());
+        await next.click('Разобрать ответ');
+        assert.equal(await next.eval(()=>document.querySelectorAll('.review-choice[aria-pressed=true]').length),0);
+        await next.eval(()=>document.querySelector('.review-choice').click());
+        await next.click('Сохранить');await contains(next,'Разобрано 1/6');
+        const updated=await readData(next),s=updated.sessions.find(s=>s.id===ids.skills);
+        assert.deepEqual(s.attempts[0].oge9.marks,[[1,null],[null,null],[null,null]]);
+        assert.deepEqual(s.results,prior.results);assert.deepEqual(s.events,prior.events);
+        assert.equal(await next.eval(async()=>{
+          const {openStorage,readAll,lastBackup}=await import('./js/storage.js');
+          const db=await openStorage(),old=await lastBackup(db);
+          const {backupStatus}=await import('./js/backup-status.js');
+          const dirty=backupStatus(await readAll(db),old).dirty;
+          db.close();return dirty;
+        }),true);
+        const packet=await next.eval(async data=>JSON.stringify(await (await import('./js/results.js')).backup(data)),updated);
+        const restored=await parseBackup(packet);
+        assert.equal(restored.version,6);
+        assert.deepEqual(restored.sessions,updated.sessions);
+        console.log('PASS SK11: 1.3.6 → '+version+' офлайн, прежняя четвёрка без догадок, разбор 1/6, журнал событий сохранён, JSON v6 вместе с «Не сегодня»');
+      }
       if(previous.version==='1.3.3'){
         const prior=priorData.sessions.find(s=>s.id===ids.closed);
         const day=await next.eval(async ts=>(await import('./js/rotation.js')).responseDate(ts),prior.attempts[0].endedAt);
@@ -672,7 +713,8 @@ try {
       {version:'1.3.2',revision:'08c86d4bc8da14fedeb5a3e82aef838556191e82',bankVersion:'2.1.0'},
       {version:'1.3.3',revision:'7db105362a4335dad42426726421acb4c41a384a',bankVersion:'2.1.0'},
       {version:'1.3.4',revision:'883cb5a58a628b2b438898214396919a2ab19362',bankVersion:'2.1.0'},
-      {version:'1.3.5',revision:'8d99bf564397baa3c68e5e2898d77a443253c786',bankVersion:'2.1.0'}
+      {version:'1.3.5',revision:'8d99bf564397baa3c68e5e2898d77a443253c786',bankVersion:'2.1.0'},
+      {version:'1.3.6',revision:'bb0ba4a199e20d81c2833d80724f0be495c4dd79',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

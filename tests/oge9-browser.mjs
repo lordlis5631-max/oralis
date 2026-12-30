@@ -220,6 +220,7 @@ async function assessment(chrome,base,dir,bank) {
     assert.equal((await current()).currentStudentId,first.currentStudentId);
     const marks=[5,4,3,2,5,4];
     for (const [i,grade] of marks.entries()) {
+      assert.equal(await page.eval(()=>document.querySelectorAll('dialog[open],.review-body,[data-review],.student-skills').length),0);
       const shown=await label();
       if (i===1) {
         await page.key(' ','Space');
@@ -236,6 +237,7 @@ async function assessment(chrome,base,dir,bank) {
     }
     await visible(page,'Проверочная завершена');
     const snapshot=await state(page),[finished]=snapshot.sessions;
+    assert.equal(finished.attempts.some(a=>'oge9' in a),false);
     assert.deepEqual(finished.results.map(({grade})=>grade),marks);
     assert.equal(new Set(finished.usedTicketIds).size,7);
     assert.deepEqual(snapshot.banks,[bank]);

@@ -33,7 +33,7 @@ export function validReview(s,bank,a) {
 }
 
 export function reviewTarget(s,bank,r) {
-  if (!r||r.supersededAt!==null||s.correction||!['completed','unfinished'].includes(s.state)) return;
+  if (bank?.id!=='ru-8-oge-9'||!r||r.supersededAt!==null||s.correction||!['completed','unfinished'].includes(s.state)) return;
   const a=s.attempts.find(x=>x.id===r.attemptId&&x.studentId===r.studentId&&x.resultId===r.id);
   if (a?.status!=='graded_attempt') return;
   const ticket=ticketFor(s,bank,a);

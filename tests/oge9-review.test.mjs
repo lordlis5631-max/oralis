@@ -27,7 +27,7 @@ const skills=(sessions,id='a',filter={})=>studentSummary(studentHistory({session
 const payload=(s,b=bank)=>({classes:[],sessions:[s],banks:[b]});
 const round=async s=>(await parseBackup(JSON.stringify(await backup(payload(s))))).sessions[0];
 
-test('K01 · Все 60 билетов и 729 вариантов. Шкала только при шести оценённых позициях',()=>{
+test('SK01 · Все 60 билетов и 729 вариантов. Шкала только при шести оценённых позициях',()=>{
   const s=work();
   for(const t of bank.tickets){
     s.attempts[0].ticketId=t.id;
@@ -50,7 +50,7 @@ test('K01 · Все 60 билетов и 729 вариантов. Шкала то
   }
 });
 
-test('K02 · Два ученика с одинаковыми оценками 4, 4, 5 и разными навыками. Фильтр и покрытие',()=>{
+test('SK02 · Два ученика с одинаковыми оценками 4, 4, 5 и разными навыками. Фильтр и покрытие',()=>{
   const sessions=[1,2,3].map(i=>{
     const matrix=[[1,1],[1,i===3?1:0],[1,0]];
     return mark(mark(work(i,'completed',bank,i===3?5:4),matrix),matrix.map(p=>p.toReversed()),1);
@@ -67,7 +67,7 @@ test('K02 · Два ученика с одинаковыми оценками 4,
   eq(skills(sessions,'c'),undefined);
   eq(studentHistory({sessions,banks:[bank]},'7','a'),[]);
 });
-test('K03 · Частичный разбор, сохранённая работа, снятие и неизменность журнала, времени, очереди и оценки',async()=>{
+test('SK03 · Частичный разбор, сохранённая работа, снятие и неизменность журнала, времени, очереди и оценки',async()=>{
   for(const state of ['completed','unfinished']){
     const s=work(1,state);
     const original=setTransferred(s,journalEntries(s).find(x=>x.student.id==='a'),true);
@@ -86,7 +86,7 @@ test('K03 · Частичный разбор, сохранённая работ�
     eq(skills([cleared]),undefined);
   }
 });
-test('K04 · Сверка после исправления, отмена, новая попытка, аннулирование и удаление',async()=>{
+test('SK04 · Сверка после исправления, отмена, новая попытка, аннулирование и удаление',async()=>{
   const s=mark(work());
   const revised=step(s,'correct',{studentId:'a',reason:'Сверка',grade:2});
   eq(skills([revised]).pending.length,1);
@@ -108,7 +108,7 @@ test('K04 · Сверка после исправления, отмена, но�
   eq(skills([retry],'b'),undefined);
   eq(await round(retry),retry);
 });
-test('K05 · Блокировка постороннего банка, другой версии, активного сеанса и незаконченного исправления',()=>{
+test('SK05 · Блокировка постороннего банка, другой версии, активного сеанса и незаконченного исправления',()=>{
   const s=work();
   for(const b of [other,undefined,{...bank,snapshotHash:'x'},{...bank,version:'2.0.0'}])
     assert.throws(()=>setReview(s,b,s.results[0].id,some));
@@ -118,7 +118,7 @@ test('K05 · Блокировка постороннего банка, друг�
   assert.throws(()=>mark(step(step(work(),'undo'),'unfinished')));
   assert.throws(()=>setReview(s,bank,'unknown',some));
 });
-test('K06 · Резервная копия и отдельная ведомость. Защита формата и ссылок, старые данные без догадок',async()=>{
+test('SK06 · Резервная копия и отдельная ведомость. Защита формата и ссылок, старые данные без догадок',async()=>{
   const s=work();
   eq((await backup(payload(s))).version,4);eq(skills([await round(s)]),undefined);
   const v=mark(s);

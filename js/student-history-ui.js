@@ -1,3 +1,4 @@
+import {skillPanel} from './oge9-review-ui.js';
 import {h,btn,select,field,input,notice,muted,formatDate} from './ui.js';
 import {readAll} from './storage.js';
 import {studentHistory,studentSummary} from './student-history.js';
@@ -96,7 +97,7 @@ function profile(rows) {
     const breakdown=total?h('section',{class:'student-topics'},
       h('div',{class:'student-topic-line muted small'},h('h3',{},'По темам'),h('span',{},'Оценок'),
         h('span',{},'Средняя'),h('span',{title:'До пяти оценок, от старой к новой'},'Последние →')),
-      topics.map(topicLine),guide()):null;
+      topics.map(g=>[topicLine(g),skillPanel(g)]),guide()):null;
     const events=other.length?h('details',{class:'student-other'},h('summary',{},'Без оценки · '+other.length),timeline(other)):null;
     output.replaceChildren(...[overview,breakdown,total?h('section',{},h('h3',{},'Ответы'),timeline(answers)):null,events].filter(Boolean));
   }

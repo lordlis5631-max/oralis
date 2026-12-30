@@ -1,3 +1,5 @@
+import {reviewTarget,scoreMarks,setReview} from './oge9-review.js';
+import {editReview} from './oge9-review-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,labels,muted,notice,modal,formatDate,today} from './ui.js';
 import {causes,recoverableGrade,canContinue,transition,uid,isLive} from './session.js';
 import {deleteSession,saveSession,getOne,localGet,localSet,readAll} from './storage.js';
@@ -159,10 +161,18 @@ export function historyPage(db,data,id) {
       h('thead',{},h('tr',{},columns.map((name)=>h('th',{scope:'col'},name)))),
       h('tbody',{},rows.map((r)=>{
         const prior=recoverableGrade(s,r.student.id);
-        const actions=s.state==='completed'?actionMenu(r.name,
+        const target=reviewTarget(s,bank,r.result);
+        const review=target?.review;
+        const detail=target&&btn(target.pending?'Сверить разбор':review?'Изменить разбор':'Разобрать ответ',
+          ()=>editReview(r,target,(marks,close,message)=>updateResult(
+            {type:'review',resultId:r.result.id,studentId:r.student.id,marks},close,message)),
+          'quiet',{'data-review':r.student.id});
+        const status=review&&h('span',{class:'small muted review-status'},
+          target.pending?'Сверить разбор':'Разобрано '+scoreMarks(review.marks).checked+'/6');
+        const actions=s.state==='completed'?actionMenu(r.name,detail,
           !prior&&btn('Исправить отметку',()=>correct(r),'quiet',{disabled:!r.result}),
           btn('Аннулировать ответ',()=>confirmResultChange(r,'annulResult'),'',{disabled:!r.result}),
-          btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger',{disabled:!r.attempts.length})):null;
+          btn('Удалить результат',()=>confirmResultChange(r,'purgeResult'),'danger',{disabled:!r.attempts.length})):detail?actionMenu(r.name,detail):null;
         const details=r.attempts.length?h('details',{class:'result-attempts'},
           h('summary',{},'Попытки ('+r.attempts.length+')'),
           r.result&&h('p',{},(r.day?'Ответ '+formatDate(r.day):'Дата ответа неизвестна')+
@@ -178,9 +188,9 @@ export function historyPage(db,data,id) {
         const rowProps={'data-result-row':r.student.id};
         return compact?
           h('tr',rowProps,h('td',{class:'compact-person'},h('div',{},person),
-            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details,actions)),mark):
+            h('div',{class:'compact-person-meta'},h('span',{class:'muted small'},labels[r.status]),details,status,actions)),mark):
           h('tr',rowProps,h('td',{},person),mark,h('td',{},labels[r.status]),h('td',{class:'numeric'},r.number??''),
-            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details,actions));
+            h('td',{},r.position??''),h('td',{},r.seconds??''),h('td',{},r.replacements),h('td',{},details,status,actions));
       }))));
     if (!rows.length) table.append(muted(period.value==='date'&&!date.value?'Выберите дату ответа.':'По запросу ничего не найдено.'));
   }
@@ -188,10 +198,19 @@ export function historyPage(db,data,id) {
     if (writing) return;
     writing=true;
     try {
-      const next=transition(s,command,bank);
+      const review=command.type==='review';
+      const next=review?setReview(s,bank,command.resultId,command.marks):transition(s,command,bank);
       next.lastOperation=uid();
       s=await saveSession(db,next,s.revision);
       close();
+      if (review) {
+        const top=table.scrollTop,left=table.scrollLeft;
+        drawRows();
+        table.scrollTo(left,top);
+        const item=[...table.querySelectorAll('[data-result-row]')].find(el=>el.dataset.resultRow===command.studentId);
+        item?.querySelector('.result-actions summary')?.focus({preventScroll:true});
+        return;
+      }
       render();
       error.replaceChildren(notice(confirmation,'success'));
     } catch(e){message.replaceChildren(notice(e.message,'danger'));}
