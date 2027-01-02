@@ -181,7 +181,7 @@ async function verifySite(chrome,base) {
   } finally {await page.close();}
 }
 
-const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(version);
+const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version,rehearse=false}) {
   return page.eval(async ({includeActive,bankId,rotation,rehearse})=>{
@@ -431,7 +431,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.equal(JSON.parse(priorSecurity).idle,60);
     assert.equal(JSON.parse(priorSecurity).remember,true);
     const ids=await seedPrevious(old,previous);
-    if(['1.3.6','1.4.0','1.4.1'].includes(previous.version)) ids.skills=await old.eval(async detailed=>{
+    if(['1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)) ids.skills=await old.eval(async detailed=>{
       const {openStorage,getOne,saveSession}=await import('./js/storage.js');
       const {createSession,transition}=await import('./js/session.js');
       const bank=(await (await import('./js/bank.js')).loadBanks()).find(b=>b.id==='ru-8-oge-9');
@@ -443,8 +443,8 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       if(detailed) s=(await import('./js/oge9-review.js')).setReview(s,bank,s.results[0].id,[[1,null],[0,null],[1,1]]);
       await saveSession(db,s,undefined,bank);db.close();
       return s.id;
-    },['1.4.0','1.4.1'].includes(previous.version));
-    if(['1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) {
+    },['1.4.0','1.4.1','1.4.2'].includes(previous.version));
+    if(['1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)) {
       await old.eval(async id=>{
         const {openStorage,getOne,saveTransfer}=await import('./js/storage.js');
         const {journalEntries}=await import('./js/journal.js');
@@ -454,7 +454,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         db.close();
       },ids.closed);
     }
-    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) await old.eval(async()=>{
+    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)) await old.eval(async()=>{
       const {openStorage,readAll,trackingStart,rememberBackup}=await import('./js/storage.js');
       const {backupIndex}=await import('./js/backup-status.js');
       const db=await openStorage();
@@ -492,7 +492,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
     assert.deepEqual(await readData(next),priorData);
     await next.call('Network.emulateNetworkConditions',offline);
     await next.goto(base+'history.html?id='+ids.closed,true,false);
-    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)){
+    if(['1.3.4','1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)){
       const metadata=await next.eval(async()=>{
         const {openStorage,readAll,lastBackup,trackingStart}=await import('./js/storage.js');
         const {backupStatus}=await import('./js/backup-status.js');
@@ -509,7 +509,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         .map(r=>r.grade).sort();
       assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-view section .grade')].map(n=>+n.textContent).sort()),expected);
       assert.equal(await next.eval(()=>document.querySelector('.student-overview>div:last-child strong').textContent),'1 из '+expected.length);
-      if(['1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)){
+      if(['1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)){
         assert.deepEqual(await next.eval(()=>[...document.querySelectorAll('.student-scores span')].map(n=>+n.textContent)),[5,3,5]);
         assert.equal(await next.eval(()=>document.querySelector('[data-trend]').textContent),'Колебания 3–5');
         assert.equal(await next.eval(()=>document.querySelectorAll('.student-review').length),0);
@@ -561,11 +561,11 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       assert.deepEqual(resumed.queue,['audit13-4']);
       const packet=await next.eval(async data=>JSON.stringify(await (await import('./js/results.js')).backup(data)),priorData);
       const restored=await parseBackup(packet);
-      assert.equal(restored.version,['1.4.0','1.4.1'].includes(previous.version)?6:5);
+      assert.equal(restored.version,['1.4.0','1.4.1','1.4.2'].includes(previous.version)?6:5);
       assert.deepEqual(restored.sessions,priorData.sessions);
       console.log('PASS U07: настройки класса, равномерная очередь, «Не сегодня» и JSON v'+restored.version+' после '+previous.version);
     }
-    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(previous.version)) {
+    if (['1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1','1.4.2'].includes(previous.version)) {
       await next.click('Управление');
       await next.click('Меню учителя');
       await contains(next,'Открыть меню учителя');
@@ -590,7 +590,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('#history-from','2026-12-07');
       await next.value('#history-to','2026-12-07');
       assert.equal(await next.eval(()=>document.querySelectorAll('.history-item').length),3);
-      if(['1.4.0','1.4.1'].includes(previous.version)){
+      if(['1.4.0','1.4.1','1.4.2'].includes(previous.version)){
         await next.goto(base,true,false);
         await contains(next,'Продолжить');
         assert.equal(await next.eval(()=>document.querySelector('[aria-pressed=true][data-home-class]').dataset.homeClass),'class-0');
@@ -698,7 +698,29 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         assert.equal(continued.segments.length,2);
         assert.equal(continued.segments[1].target,1);
         assert.equal(continued.segments[1].minutes,7);
-        console.log('PASS NL08: следующий урок офлайн после 1.4.1 '+previous.revision.slice(0,7)+', план, очередь, оценки, билеты');
+        if (previous.version==='1.4.2') {
+          await next.key('Enter');
+          await until(()=>next.eval(()=>!!document.querySelector('.projector')),'билет после обновления');
+          await next.key('д','KeyL');
+          await contains(next,'Последний ответ');
+          await next.key(' ','Space');await contains(next,'Проверочная приостановлена');
+          await next.click('Сохранить и закончить урок');await contains(next,'Проверочная сохранена');
+          const saved=(await readData(next)).sessions.find(s=>s.id===ids.pending);
+          assert.equal(saved.state,'unfinished');
+          assert.equal(saved.attempts.at(-1).lastAnswer,true);
+          assert.deepEqual(saved.results,original.results);
+          await next.goto(base+'assessment.html?id='+ids.pending,true,false);
+          await next.click('Продолжить ответ');await contains(next,'Последний ответ');
+          await new Promise(r=>setTimeout(r,500));
+          await next.key('4','Digit4');await contains(next,'Проверочная сохранена');
+          const final=(await readData(next)).sessions.find(s=>s.id===ids.pending);
+          assert.equal(final.results.length,original.results.length+1);
+          assert.deepEqual(final.queue,saved.queue);
+          assert.deepEqual(final.usedTicketIds,saved.usedTicketIds);
+          assert.equal(final.results.at(-1).attemptId,saved.currentAttemptId);
+          console.log('PASS END10: обновление 1.4.2 → '+version+', L, пауза, повторное открытие и остановка без лишней выдачи офлайн');
+        }
+        console.log('PASS NL08: следующий урок офлайн после '+previous.version+' '+previous.revision.slice(0,7)+', план, очередь, оценки, билеты');
       }
       console.log('PASS R09: новые фильтры и сводка после перехода с '+previous.version+' офлайн, активный ответ отличён от завершённого');
     }
@@ -753,7 +775,8 @@ try {
       {version:'1.3.6',revision:'bb0ba4a199e20d81c2833d80724f0be495c4dd79',bankVersion:'2.1.0'},
       {version:'1.4.0',revision:'340d16a8fae24087d8fd69e504aa9f33e7dc55ef',bankVersion:'2.1.0'},
       {version:'1.4.1',revision:'905bee89f8962301982a096f7a86b54f5de3968d',bankVersion:'2.1.0'},
-      {version:'1.4.1',rehearse:true,revision:'c2711742618eb469af48dd1d63b18ec2ddb0fceb',bankVersion:'2.1.0'}
+      {version:'1.4.1',rehearse:true,revision:'c2711742618eb469af48dd1d63b18ec2ddb0fceb',bankVersion:'2.1.0'},
+      {version:'1.4.2',rehearse:true,revision:'2714073a014091216016851ac1dbad849b88bd96',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

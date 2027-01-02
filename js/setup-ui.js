@@ -2,7 +2,7 @@ import {setupSource} from './home.js';
 import {studentFilter,attendanceGroups} from './student-filter.js';
 import {rotationControls} from './rotation-ui.js';
 import {planControls,paceNote} from './plan-ui.js';
-import {forecast,duration,lessonProgress,deliveryText,segment} from './lesson.js';
+import {forecast,duration,lessonProgress,deliveryText,lessonPlan} from './lesson.js';
 import {numberStudents,studentLabels} from './student-names.js';
 import {h,btn,link,row,card,heading,field,input,select,check,notice,muted,modal,formatDate,today} from './ui.js';
 import {verifiedTiming} from './bank.js';
@@ -14,7 +14,7 @@ import {finalBankId} from './final-bank.js';
 
 export function keyboardHelp() {
   const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['S','Отложить вызов или ответ'],
-    ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до открытия билета'],['2–5','Поставить отметку'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
+    ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до открытия билета'],['2–5','Поставить отметку'],['L','Последний ответ / снять выбор'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
     ['Ctrl+Z','Отменить последнюю отметку в этой части опроса'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
   return h('details',{},h('summary',{},'Клавиши управления'),
     h('div',{class:'grid'},keys.map(([key,text])=>h('p',{},h('kbd',{},key),' ',text))));
@@ -91,7 +91,7 @@ export function setupPage(db,data,banks,loadError,params=new URLSearchParams()) 
     reading.value=last.settings.reading;
     answer.value=last.settings.answer;
     mean.value=last.settings.planned??plannedTime(chosen);
-    plan.set({...last.settings,...segment(last)});
+    plan.set({...last.settings,...lessonPlan(last)});
     attendanceRows();
     repeatMessage.replaceChildren(muted('Настройки восстановлены. Сверьте присутствующих и план перед запуском.'));
   }

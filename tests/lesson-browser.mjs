@@ -184,7 +184,7 @@ async function dashboard(chrome,base,dir) {
   await shot('stop');await p.goto(url);await text(p,'План выполнен');
   await p.click('Продолжить');await p.click('Изменить план');await p.value('#plan-target',1);await p.click('Начать опрос');
   await call(p);await mark(p,true);
-  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
   await p.goto(base+'assessment.html');await text(p,'Продолжить проверочную');
   for (const [w,h] of [[1366,768],[1024,768],[360,640]]) {
     await p.size(w,h,w<500);
@@ -205,7 +205,7 @@ async function dashboard(chrome,base,dir) {
   for(let i=0;i<5;i++){await call(p);await mark(p,i===4);}
   s=await state(p);eq([s.results.filter(r=>!r.supersededAt).length,countSegment(s),new Set(s.usedTicketIds).size],[11,5,14]);
   await p.click('Завершить проверочную');
-  await p.eval(()=>document.querySelector('dialog .primary').click());
+  await p.eval(()=>document.querySelector('dialog.close-work .danger').click());
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
   await text(p,'Сводка работы');
   const totals=await p.eval(()=>Object.fromEntries([...document.querySelectorAll('.work-summary dt')].map(label=>[label.textContent,label.nextElementSibling.textContent])));
@@ -313,7 +313,7 @@ async function boundaries(chrome,base,dir) {
   await wait(440);await p.key('n','KeyN');await text(p,'Нет доступных вызовов');
   await p.key('Backspace');eq((await call(p)).queue.length,1);
   await p.key('d','KeyD');await text(p,'Нет доступных вызовов');
-  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
   eq((await state(p)).attempts.length,0);
   await p.goto(url);await p.click('Следующий урок');
   await p.eval(()=>document.querySelector('dialog input[type=checkbox]').click());
@@ -421,7 +421,7 @@ async function safeDay(chrome,base,dir) {
   const restored=await state(p);
   eq(restored.results.filter(r=>r.supersededAt===null).map(r=>r.grade),[4,4]);
   eq(restored.usedTicketIds,broken.usedTicketIds);
-  await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
   await p.goto(base+'assessment.html');
   eq(await p.eval(()=>document.querySelector('.quick-start a').href),url);
   await p.eval(()=>[...document.querySelectorAll('[data-student]')].slice(0,2).forEach(el=>el.click()));

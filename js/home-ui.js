@@ -1,7 +1,7 @@
 import {h,btn,link,row,card,heading,field,select,notice,muted,formatDate,labels,today} from './ui.js';
 import {localGet,localSet} from './storage.js';
 import {isLive} from './session.js';
-import {deliveryText,segment} from './lesson.js';
+import {deliveryText,lessonPlan} from './lesson.js';
 import {daySummary} from './journal.js';
 import {backupReminder} from './backup-ui.js';
 import {pupils} from './plan-ui.js';
@@ -57,7 +57,7 @@ function workCard(s,g,banks,active) {
 
 function lastCard(g,banks) {
   const s=g.last;
-  const plan=segment(s)??s.settings;
+  const plan=lessonPlan(s)??s.settings;
   const details=[deliveryText(s),plan.target?plan.target+' '+pupils(plan.target):'Весь класс',
     plan.minutes?plan.minutes+' мин':'Без лимита'];
   const c=card(h('div',{class:'home-meta small muted'},

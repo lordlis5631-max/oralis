@@ -1,3 +1,4 @@
+import {lessonEndBrowser} from './lesson-end-browser.mjs';
 import {nextLessonBrowser} from './next-lesson-browser.mjs';
 import {sheetBrowser} from './sheet-browser.mjs';
 import {homeBrowser} from './home-browser.mjs';
@@ -514,6 +515,7 @@ async function layout(chrome,base,context) {
 await isolated(async (chrome,base,temp)=>{
   console.log('Браузер:',(await chrome.api.call('Browser.getVersion')).product,'Node',process.version);
   await mkdir(screenshots,{recursive:true});
+  if (process.argv.includes('--lesson-end')) return lessonEndBrowser(chrome,base,screenshots);
   if (process.argv.includes('--next-lesson')) return nextLessonBrowser(chrome,base,screenshots);
   if (process.argv.includes('--sheet')) return sheetBrowser(chrome,base,screenshots);
   if (process.argv.includes('--home')) return homeBrowser(chrome,base,screenshots);
@@ -588,5 +590,6 @@ await isolated(async (chrome,base,temp)=>{
   await homeBrowser(chrome,base,screenshots);
   await sheetBrowser(chrome,base,screenshots);
   await nextLessonBrowser(chrome,base,screenshots);
+  await lessonEndBrowser(chrome,base,screenshots);
 });
 

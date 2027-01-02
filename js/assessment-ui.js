@@ -1,6 +1,6 @@
-import {lessonProgress,nextDay,ticketTimeShort,runningClock,remainingTime,delivery,deliveryText} from './lesson.js';
+import {lessonProgress,nextDay,ticketTimeShort,runningClock,remainingTime,delivery,deliveryText,lessonSummary} from './lesson.js';
 import {newLesson} from './next-lesson-ui.js';
-import {callScreen,stopScreen} from './call-ui.js';
+import {callScreen,stopScreen,endScreen} from './call-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,notice,muted,modal,labels} from './ui.js';
 import {saveSession,getOne} from './storage.js';
 import {currentAttempt,lastGrade,canContinue,causes,transition,uid} from './session.js';
@@ -12,6 +12,7 @@ import {studentFilter,menuGroups} from './student-filter.js';
 import {lockButton} from './security-ui.js';
 
 const debounce=420;
+const backgroundWrite=type=>type==='checkpoint'||type==='toggleLast';
 const focusedEditor=()=>!!document.activeElement?.closest('input,textarea,select,[contenteditable]');
 const historyUrl=(id)=>'./history.html?id='+encodeURIComponent(id);
 const messages={pause:'Проверочная приостановлена',ready:'Готовы начать проверочную?',restored:'Восстановление проверочной',
@@ -89,7 +90,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
   function mount(node) {
     if (node.matches('.projector')) node.querySelector('.controls').prepend(saveStatus);
     if (node.matches('.call-screen')) node.querySelector('.neutral-content>.row').prepend(saveStatus);
-    if (!error&&updateNotice&&(view==='saved'||view==='done')) node.querySelector('.neutral-content')?.append(updateNotice);
+    if (!error&&updateNotice&&(view==='saved'||view==='last'||view==='done')) node.querySelector('.neutral-content')?.append(updateNotice);
     root.replaceChildren(node);
     if (!restoreScroll) window.scrollTo(0,0);
     focusScreen();
@@ -143,7 +144,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     const lock=security&&lockButton(security);
     if (s.state==='calling') {mount(callScreen(s,{act,move,budget,fullscreen,lock}));return;}
     if (s.state==='active'&&currentAttempt(s)) {
-      projected=projector(s,bank,{pause:()=>act({type:'pause',reason:'Пауза'},'pause'),replace:()=>replace(),defer:()=>move('postpone'),budget,
+      projected=projector(s,bank,{toggleLast:()=>act({type:'toggleLast'}),pause:()=>act({type:'pause',reason:'Пауза'},'pause'),replace:()=>replace(),defer:()=>move('postpone'),budget,
         lock:security&&lockButton(security),
         fullscreen,menu:()=>act({type:'pause',reason:'Меню учителя'},'gate'),grade:mark});
       mount(projected.node);
@@ -161,14 +162,17 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
       mount(neutral(messages.pause,null,btn('Вернуть экран',()=>{view='pause';show();},'primary')));
       return;
     }
-    if (!canContinue(s)||view==='saved') {
-      mount(neutral(view==='saved'?messages.saved:s.state==='cancelled'?'Проверочная отменена':messages.done,
-        s.correction?'Сохранено незавершённое исправление. Продолжите проверочную, чтобы закончить его.':
-          'Перед открытием ведомости отключите или погасите проектор.',
-        link('Открыть ведомость',historyUrl(s.id),'primary'),link('На главную','./index.html')));
+    if (!canContinue(s)||view==='saved'||view==='last') {
+      const saved=s.state==='unfinished';
+      const note=s.correction?'Сохранено незавершённое исправление. Продолжите проверочную, чтобы закончить его.':
+        'Перед открытием ведомости отключите или погасите проектор.';
+      const title=saved?messages.saved:s.state==='cancelled'?'Проверочная отменена':messages.done;
+      mount(endScreen(s,bank,title,note,[
+        link('На главную','./index.html',saved?'primary':''),
+        link('Открыть ведомость',historyUrl(s.id),saved?'':'primary')]));
       return;
     }
-    if (s.stop) {mount(stopScreen(s,bank,{act,confirmClose,menuGate,lock}));return;}
+    if (s.stop) {mount(stopScreen(s,bank,{act,confirmClose,menuGate,lock,saveLesson}));return;}
     if (s.correction) {
       mount(neutral(messages.correction,'Последняя отметка отменена. Для исправления откройте меню учителя после отключения проектора.',
         btn('К предупреждению',menuGate,'primary')));
@@ -198,18 +202,22 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
         later?'На следующем уроке можно проверить состав и начать отсчёт заново.':
         saved?'Очередь и план сохранены. Для нового занятия выберите «Следующий урок».':'Очередь сохранена.')+
         (current===null?'':' Остаток опроса — '+clockText(current)+'.');
-    mount(neutral(messages[view]??messages.pause,caption,
-      later&&btn('Следующий урок',nextLesson,'primary'),
+    const paused=s.state==='paused'&&!ready;
+    const main=row(later&&btn('Следующий урок',nextLesson,'primary'),
       btn(resumeText,resume,later?'':'primary'),
-      saved&&!later&&btn('Следующий урок',nextLesson),btn('Меню учителя',menuGate),
-      btn('Полный экран',fullscreen),lock));
+      saved&&!later&&btn('Следующий урок',nextLesson),
+      paused&&btn('Сохранить и закончить урок',saveLesson));
+    const secondary=row(btn('Меню учителя',menuGate,'quiet'),btn('Полный экран',fullscreen,'quiet'),lock);
+    mount(neutral(messages[view]??messages.pause,(a?.lastAnswer?'Последний ответ. ':'')+caption,
+      h('div',{class:'end-actions'},main,secondary)));
   }
   function confirmWithdrawal() {
     modal('Продолжить текущий ответ?',muted('Подтвердите, что ученик может самостоятельно продолжить работу с прежним условием. Таймер возобновится с сохранённого остатка.'),(close)=>
       btn('Продолжить с текущим билетом',()=>{close();void act({type:'withdrawReplacement',confirmed:true},'ticket');},'primary'));
   }
   function changeView(next,command) {
-    view=s.state==='completed'||s.state==='cancelled'?'done':next;
+    view=s.state==='completed'||s.state==='cancelled'?'done':
+      s.state==='unfinished'&&['grade','correct','restoreGrade','defer'].includes(command.type)?'last':next;
     if (command.type==='undoSkip') lastMove='';
     if (s.state==='active'||command.type==='undo') {
       preventGradeUntil=performance.now()+debounce;
@@ -221,13 +229,17 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     // Даже при долгой записи не менять текущий экран до завершения транзакции.
     const delay=setTimeout(()=>saving(true),250);
     try {
-      const continuing=command.type==='checkpoint'&&!error&&runningClock(next);
+      const continuing=backgroundWrite(command.type)&&!error&&runningClock(next);
       s=await saveSession(db,next,previous);
       saving(false);
       pending=undefined;
       error=undefined;
       anchor=continuing?observed:performance.now();
       lastSaved=performance.now();
+      if (continuing&&command.type==='toggleLast') {
+        projected.setLast(currentAttempt(s).lastAnswer);
+        projected.measure();
+      }
       if (!continuing) changeView(nextView,command.type==='checkpoint'?{type:'restore'}:command);
       return true;
     } catch (e) {
@@ -246,7 +258,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
   async function act(command,nextView=view) {
     if (error||queued||securityClosing&&command.type!=='pause') return false;
     if (running) {
-      if (runningType!=='checkpoint') return false;
+      if (!backgroundWrite(runningType)) return false;
       const phase=s.state;
       queued=true;
       await running;
@@ -286,7 +298,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     void act({type:'begin'},'ticket');
   }
   function mark(grade) {
-    if (!projected || performance.now()<preventGradeUntil || queued || (running && runningType!=='checkpoint')) return;
+    if (!projected || performance.now()<preventGradeUntil || queued || (running && !backgroundWrite(runningType))) return;
     preventGradeUntil=performance.now()+debounce;
     void act({type:'grade',grade},'ticket');
   }
@@ -303,9 +315,25 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
   function replace(reason='interference') {
     void act({type:'replace',reason},'ticket');
   }
+  function saveLesson() {
+    if (s.state==='unfinished') {view='saved';show();return;}
+    void act({type:'unfinished',reason:'Конец урока'},'saved');
+  }
   function confirmClose(type,caption) {
-    modal(caption,muted(type==='cancelled'?'Проверочная останется в истории со статусом «Отменена».':'Оставшиеся ученики сохранятся без отметок.'),(close)=>
-      btn(caption,()=>{close();void act({type,reason:'Решение учителя'},'done');},type==='cancelled'?'danger':'primary'));
+    const finish=close=>btn(caption,()=>{close();void act({type,reason:'Решение учителя'},'done');},'danger');
+    if (type==='cancelled') {
+      modal(caption,muted('Проверочная останется в истории со статусом «Отменена».'),finish);
+      return;
+    }
+    const {total,size,waiting}=lessonSummary(s);
+    const body=h('div',{class:'close-facts'},
+      h('strong',{class:'numeric'},'Опрошено '+total+' из '+size+' · В очереди '+waiting),
+      currentAttempt(s)&&muted('Начатый ответ останется без отметки. Показанный билет уже использован.'),
+      h('p',{},'После завершения продолжить эту проверочную будет нельзя.'));
+    const dialog=modal(caption+'?',body,close=>[
+      btn('Сохранить для продолжения',()=>{close();saveLesson();},'primary'),finish(close)
+    ],'Назад');
+    dialog.classList.add('close-work');
   }
   let menuSearch={};
   function menu() {
@@ -339,7 +367,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     return h('main',{class:'container',id:'main'},heading('Меню учителя',s.classSnapshot.name+' · '+s.title,
       btn('К нейтральному экрану',()=>{view='pause';show();}),!s.correction&&!s.blocked&&!s.stop&&btn('Возобновить',resume,'primary')),
       actions,h('div',{class:'row between'},h('strong',{},deliveryText(s)+' · '+lessonProgress(s)),saveStatus),card(privacyWarning(),row(
-        btn('Сохранить и закончить урок',()=>act({type:'unfinished',reason:'Конец урока'},'saved'),'primary'),
+        btn('Сохранить и закончить урок',saveLesson,'primary'),
         btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную'),'',{disabled:!!s.correction}),
         btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger',{disabled:!!s.correction}),
         !!lastGrade(s)&&!s.correction&&!s.blocked&&btn('Отменить последнюю отметку',()=>act({type:'undo'},'admin')),
@@ -361,7 +389,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     const enter=code==='Enter'||code==='NumpadEnter';
     const backspace=code==='Backspace'&&!event.altKey&&!event.ctrlKey&&!event.metaKey;
     if (backspace) event.preventDefault();
-    if (event.repeat||held.has(code)||queued||(running&&runningType!=='checkpoint')) {
+    if (event.repeat||held.has(code)||queued||(running&&!backgroundWrite(runningType))) {
       if (enter||code==='Space') event.preventDefault();
       return;
     }
@@ -376,8 +404,8 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     }
     const digit=/^(?:Digit|Numpad)?([2-5])$/.exec(code);
     let command;
-    if ((event.ctrlKey||event.metaKey)&&code==='KeyZ'&&s.state!=='unfinished'&&(live||s.stop||view==='pause'||view==='done')&&!s.blocked&&!s.correction&&view!=='blank'&&view!=='gate'&&view!=='saved') command=()=>{if (lastGrade(s)) void act({type:'undo'},'pause');};
-    else if (event.ctrlKey||event.metaKey||event.altKey) return;
+    if ((event.ctrlKey||event.metaKey)&&code==='KeyZ'&&(view==='last'||s.state!=='unfinished'&&(live||s.stop||view==='pause'||view==='done'))&&!s.blocked&&!s.correction&&view!=='blank'&&view!=='gate'&&view!=='saved') command=()=>{if (lastGrade(s)) void act({type:'undo'},'pause');};
+    else if (event.ctrlKey||event.metaKey||event.altKey||view==='last') return;
     else if (calling&&enter) command=()=>act({type:'open'});
     else if (calling&&code==='KeyA') command=()=>move('absent');
     else if (calling&&(code==='KeyD'||code==='KeyN')) command=()=>move('today');
@@ -386,6 +414,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
       if (undo) command=()=>undo.click();
     }
     else if (digit&&projected) command=()=>mark(+digit[1]);
+    else if (code==='KeyL'&&projected) command=()=>act({type:'toggleLast'});
     else if (code==='KeyR'&&projected) command=()=>replace();
     else if (code==='KeyS'&&live) command=()=>move('postpone');
     else if (code==='Space'&&(live||['pause','restored'].includes(view))&&!s.stop&&!s.correction&&!s.blocked) {
