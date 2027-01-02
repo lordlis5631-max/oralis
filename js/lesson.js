@@ -1,3 +1,5 @@
+import {responseDate} from './rotation.js';
+
 // Границы отрезков привязаны к неизменяемому порядку расхода билетов.
 // Редактирование оценки и удаление попыток не сдвигают границы.
 export const segment=s=>s.segments?.at(-1);
@@ -18,6 +20,35 @@ export function planError({target=null,minutes=null,delivery='call'},count,remai
 export function newSegment({target=null,minutes=null},capacity,first=0) {
   return {target,minutes,capacity,first,spent:0,accurate:true};
 }
+// Открытие вкладки, восстановление таймера и правки в ведомости не меняют день урока.
+export function lessonDay(s) {
+  const event=s.events.findLast(e=>['call','resume','issue','skip','segment','stop','pause','unfinished','defer',
+    'replace','round','grade'].includes(e.type));
+  return responseDate(event?.timestamp??s.createdAt);
+}
+export function nextDay(s,now=Date.now()) {
+  const day=lessonDay(s);
+  return !!day&&day<responseDate(now);
+}
+
+export const canReturn=status=>['today','absent','left_ungraded'].includes(status);
+
+// Порядок отметок в форме не влияет на порядок вызова. Возвращаемых добавляем
+// по снимку класса после всех, кто уже ждал, в том числе после отложенных.
+export function lessonQueue(s,{returnIds=[],absentIds=[],returnToday=false}) {
+  const students=s.classSnapshot.students;
+  if(!Array.isArray(returnIds)||!Array.isArray(absentIds)||typeof returnToday!=='boolean'||
+      returnToday&&returnIds.length) throw new Error('Проверьте выбор учеников.');
+  const selected=new Set(returnIds);
+  const exclude=new Set(absentIds);
+  const returned=students.filter(({id})=>canReturn(s.attendance[id])&&
+    (returnToday?s.attendance[id]==='today':selected.has(id))).map(p=>p.id);
+  const queue=s.queue.filter(id=>!exclude.has(id));
+  if(!returnToday&&returned.length!==returnIds.length||s.queue.length-queue.length!==absentIds.length)
+    throw new Error('Проверьте выбор учеников.');
+  return {queue:queue.concat(returned),returned};
+}
+
 export function countSegment(s,part=segment(s)) {
   if (!part) return null;
   const next=s.segments[s.segments.indexOf(part)+1];

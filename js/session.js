@@ -1,5 +1,5 @@
 import {balancedQueue,rotationHistory,validDistribution} from './rotation.js';
-import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached} from './lesson.js';
+import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached,lessonQueue} from './lesson.js';
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
 import {numberStudents} from './student-names.js';
@@ -289,20 +289,24 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     case 'extend': {
       if (!['stopped','unfinished','paused'].includes(s.state)||a||s.correction||s.blocked)
         fail('Сначала завершите текущий ответ.');
-      if (command.returnToday) for (const [id,status] of Object.entries(s.attendance)) {
-        if (status!=='today') continue;
-        s.attendance[id]='waiting';
-        s.queue.push(id);
-        log(s,'arrive',now,{studentId:id,prior:'today',value:'waiting'});
-      }
-      const problem=planError(command,s.queue.length,bank.tickets.length-s.usedTicketIds.length);
+      const {queue,returned}=lessonQueue(s,command);
+      const problem=planError(command,queue.length,bank.tickets.length-s.usedTicketIds.length);
       if (problem) fail(problem);
+      for (const id of command.absentIds??[]) {
+        log(s,'leave',now,{studentId:id,prior:s.attendance[id],value:'absent'});
+        s.attendance[id]='absent';
+      }
+      for (const id of returned) {
+        log(s,'arrive',now,{studentId:id,prior:s.attendance[id],value:'waiting'});
+        s.attendance[id]='waiting';
+      }
+      s.queue=queue;
       if (!s.segments) {
         Object.assign(s.settings,{delivery:'auto',target:command.target??null,minutes:command.minutes??null});
         s.segments=[];
       }
       s.segments.push(newSegment(command,s.queue.length,s.usedTicketIds.length));
-      const candidate=s.candidateId;
+      const candidate=s.candidateId===s.queue[0]?s.candidateId:null;
       clearCall(s);
       s.candidateId=candidate??null;
       log(s,'segment',now,{index:s.segments.length-1,first:s.usedTicketIds.length});
