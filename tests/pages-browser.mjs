@@ -183,7 +183,7 @@ async function verifySite(chrome,base) {
 
 const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(version);
 
-async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
+async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version,rehearse=false}) {
   return page.eval(async ({includeActive,bankId,rotation,rehearse})=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
     const {createSession,transition}=await import('./js/session.js');
@@ -224,7 +224,7 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       if (['ru-8-oge-2','ru-8-oge-9'].includes(bank.id)) localSet('key-bank',bank.key);
       return {closed,pending,active};
     } finally {db.close();}
-  },{includeActive,bankId,rotation:withDistribution(version),rehearse:version==='1.4.1'});
+  },{includeActive,bankId,rotation:withDistribution(version),rehearse});
 }
 
 async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
@@ -579,7 +579,8 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
       await next.value('.coverage-panel select','class');
       const snapshot=await next.eval(()=>[...document.querySelectorAll('[data-coverage-id]')].map(row=>
         [row.dataset.coverageId,row.cells[1].textContent,row.cells[2].textContent!=='—',row.cells[3].textContent!=='—']).sort());
-      assert.deepEqual(snapshot,[['audit13-1','1',true,true],['audit13-2','0',true,false],
+      // У сохранённой работы с планом 1/7 есть ещё один ответ, учитываемый в охвате.
+      assert.deepEqual(snapshot,[['audit13-1',previous.rehearse?'2':'1',true,true],['audit13-2','0',true,false],
         ['audit13-3','0',false,false],['audit13-4','0',false,false]]);
       await next.eval(()=>document.querySelector('.rotation').scrollIntoView({block:'center'}));
       await screenshot(next,'69-upgrade');
@@ -681,7 +682,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         await screenshot(next,'70-upgrade');
         console.log('PASS J09: прежние отметки 1.3.2 без флажков, перенос офлайн и повторное открытие, исходная работа сохранена');
       }
-      if(previous.version==='1.4.1'){
+      if(previous.rehearse){
         const original=priorData.sessions.find(s=>s.id===ids.pending);
         await next.goto(base+'assessment.html?id='+ids.pending,true,false);
         await next.click('Следующий урок');
@@ -752,7 +753,7 @@ try {
       {version:'1.3.6',revision:'bb0ba4a199e20d81c2833d80724f0be495c4dd79',bankVersion:'2.1.0'},
       {version:'1.4.0',revision:'340d16a8fae24087d8fd69e504aa9f33e7dc55ef',bankVersion:'2.1.0'},
       {version:'1.4.1',revision:'905bee89f8962301982a096f7a86b54f5de3968d',bankVersion:'2.1.0'},
-      {version:'1.4.1',revision:'c2711742618eb469af48dd1d63b18ec2ddb0fceb',bankVersion:'2.1.0'}
+      {version:'1.4.1',rehearse:true,revision:'c2711742618eb469af48dd1d63b18ec2ddb0fceb',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);
