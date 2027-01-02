@@ -424,7 +424,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     case 'undo': {
       if (s.state==='cancelled' || s.correction) fail('Исправление уже открыто или работа отменена.');
       const last=lastGrade(s);
-      if (!last) fail('В текущем отрезке нет отметок для отмены.');
+      if (!last) fail('В этой части опроса нет отметок для отмены.');
       if (a) {
         closePause();
         finishAttempt(s,a,'interrupted',now);
@@ -486,7 +486,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       break;
     case 'retryAnswer':
       if (reached(s)==='time') fail('Время опроса закончилось. Исправьте отметку за прежний ответ.');
-      if (!s.correction || s.blocked || s.usedTicketIds.length>=bank.tickets.length) fail('Нет резерва для новой выдачи.');
+      if (!s.correction || s.blocked || s.usedTicketIds.length>=bank.tickets.length) fail('Нет свободного билета.');
       s.correction=null;
       issue(s,bank,rng,now,'Повторный ответ после отмены');
       break;

@@ -95,7 +95,7 @@ async function setup(chrome,base,screenshots) {
     assert.equal(await val(page,'input[type=date]'),'2026-12-08');
     assert.deepEqual([await val(page,reading),await val(page,answer)],['10','50']);
     await page.eval(()=>document.querySelector('[data-student="class-1-l1"]').click());
-    await visible(page,'Резерв после первой выдачи каждому: 0');
+    await visible(page,'После опроса всех останется 0');
     assert.equal(await byLabel(page,'Начать проверочную'),false);
     await page.value(answer,'55');
 
@@ -128,7 +128,7 @@ async function setup(chrome,base,screenshots) {
     await page.value(selectClass,'class-2');
     await page.value(answer,'50');
     await visible(page,'Регламент — 10 + 50 с · 60 с на билет');
-    await visible(page,'Резерв после первой выдачи каждому: 16');
+    await visible(page,'После опроса всех останется 16');
     await shot(page,screenshots,'35-multi-setup-literature-1366');
 
     for (const [width,height,zoom] of [[1920,1080,1],[1280,720,1],[1024,768,1],[1366,768,1.25],[360,640,1]]) {

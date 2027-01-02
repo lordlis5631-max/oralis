@@ -127,7 +127,7 @@ export async function homeBrowser(chrome,base,dir) {
     }
     await p.goto(base);await p.click('7А');
     await p.click('Продолжить');
-    await until(()=>p.eval(id=>location.search==='?id='+id&&document.body.innerText.includes('Продолжить текущий отрезок'),first),'сохранённый отрезок');
+    await until(()=>p.eval(id=>location.search==='?id='+id&&document.body.innerText.includes('Продолжить с паузы'),first),'сохранённый отрезок');
     eq(await state(p),before);
     console.log('PASS CL06: точная редакция 2.0.0, план 5/7, новый список и номер на проекторе, чужая и недоступная работа, продолжение по ID без записи');
     const [later,draft]=await seed(p,true);await p.goto(base);
@@ -194,8 +194,8 @@ async function repeatLesson(chrome,base) {
     const paused=await saved();
     eq([paused.state,paused.queue.length,paused.results[0].grade],['unfinished',26,5]);
     await p.click('7Г');await p.click('8А');await p.click('Продолжить');
-    await shown('Продолжить текущий отрезок');
-    await go(p,'Продолжить текущий отрезок','.call-screen');
+    await shown('Продолжить с паузы');
+    await go(p,'Продолжить с паузы','.call-screen');
     const restored=await saved();
     eq(restored.state,'calling');eq(restored.candidateId,paused.queue[0]);
     for(const k of ['queue','attempts','usedTicketIds','results'])eq(restored[k],paused[k]);

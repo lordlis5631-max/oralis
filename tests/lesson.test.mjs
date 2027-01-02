@@ -291,7 +291,7 @@ test('W01: отмена не выходит за границу отрезка, 
     const old=l.s.results[0].studentId;
     step('unfinished');step('extend',{target:2});
     const before=structuredClone(l.s);
-    assert.throws(()=>step('undo'),/отрезке/);eq(l.s,before);
+    assert.throws(()=>step('undo'),/части опроса/);eq(l.s,before);
     grade();const recent=l.s.results.at(-1).studentId;
     step('correct',{studentId:old,grade:5,reason:'Сверка ведомости'});
     step('undo');eq(l.s.currentStudentId,recent);
@@ -328,7 +328,7 @@ test('W05: уход не уменьшает число присутствова�
   const l=lesson({},30),{step}=l;
   step('begin');for(let i=0;i<17;i++) l.grade();
   step('pause');step('leave',{studentId:l.s.queue.at(-1)});
-  eq(lessonProgress(l.s),'За отрезок 17 · За всю проверочную 17 из 30 · В очереди 12 · Ушли без оценки 1');
+  eq(lessonProgress(l.s),'За эту часть опроса 17 · За всю проверочную 17 из 30 · В очереди 12 · Ушли без оценки 1');
   const m=calculate(l.s);eq([m.present,m.left,m.waiting],[30,1,12]);
   step('begin');l.skip('today');step('open');step('completed');
   eq([calculate(l.s).interrupted,calculate(l.s).today],[1,1]);

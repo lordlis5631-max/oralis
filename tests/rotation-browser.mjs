@@ -109,9 +109,9 @@ export async function rotationBrowser(chrome,base,dir) {
   await p.value(selector,'class-1');eq(await mode(p),'random');
   await p.value(selector,'class-2');eq(await mode(p),'balanced');
   eq(await p.eval(()=>document.querySelectorAll('[data-preset-today][aria-pressed=true]').length),0);
-  await p.goto(target);await text(p,'Новый отрезок');await p.click('Новый отрезок');
-  await text(p,'Вернуть пропущенных «Не сегодня» (1)');
-  await press(p,'dialog input[type=checkbox]');await p.click('Начать отрезок');await text(p,'Открыть билет');
+  await p.goto(target);await text(p,'Следующий урок');await p.click('Следующий урок');
+  await text(p,'Вернуть всех «Не сегодня» · 1');
+  await press(p,'dialog input[type=checkbox]');await p.click('Начать опрос');await text(p,'Открыть билет');
   eq((await saved(p)).queue,[...work.queue,'test-7']);
   await p.click('Управление');await text(p,'Открыть меню учителя');await p.click('Открыть меню учителя');
   await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
@@ -133,8 +133,8 @@ export async function rotationBrowser(chrome,base,dir) {
   },packet);
   eq((await read(q)).sessions,parsed.sessions);
   eq((await read(q)).classes,parsed.classes);
-  await q.goto(target);await text(q,'Продолжить текущий отрезок');
-  await q.click('Продолжить текущий отрезок');await text(q,'Открыть билет');
+  await q.goto(target);await text(q,'Продолжить с паузы');
+  await q.click('Продолжить с паузы');await text(q,'Открыть билет');
   eq((await saved(q)).queue,(await saved(p)).queue);
   eq(p.issues,[]);eq(q.issues,[]);await q.close();
   console.log('PASS Q09: период, смена банка, настройки класса, 28 в очереди, защита проектора, условие возврата и восстановление JSON офлайн');

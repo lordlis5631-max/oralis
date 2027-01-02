@@ -574,3 +574,38 @@ dialog.review-dialog {width:min(620px,calc(100% - 24px));gap:12px;grid-template-
   .skill-value,.skill-empty span,.skill-recent {float:none;display:block;margin-left:0}
   .student-skills {padding-inline:8px}
 }
+
+/* Следующий урок: меняется только содержимое формы, действия всегда видны. */
+dialog.next-lesson {width:min(536px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);
+  padding:0;gap:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.next-lesson h2 {padding:20px 24px 8px}
+.next-lesson h2:focus {outline:none}
+.lesson-meta {display:flex;flex-wrap:wrap;gap:0 14px}
+.lesson-body {overflow:auto;overscroll-behavior:contain;padding:0 24px 16px;min-width:0}
+.lesson-body>section {border-top:1px solid var(--border);margin-top:14px;padding-top:8px}
+.lesson-body .quiet {font-size:.9rem;padding:6px 8px}
+.lesson-body:has(.lesson-roster:not([hidden])) {scroll-padding-top:55px}
+.lesson-attendance:has(.lesson-roster:not([hidden]))>.row {position:sticky;top:0;background:var(--surface);z-index:1}
+.lesson-body .lesson-roster {padding-top:12px}
+.lesson-roster .choice-field {margin-top:12px}
+.lesson-roster .choice-field legend {margin:0;color:var(--text-secondary)}
+.lesson-roster .check {border-bottom:1px solid var(--border);font-size:.94rem}
+.lesson-roster .check:hover {background:var(--surface-muted)}
+.lesson-attendance>span:not(:empty) {display:block;color:var(--accent-hover);margin-top:6px}
+.lesson-plan>.row {gap:0 4px}
+.lesson-plan .plan-controls {margin:8px 0 14px}
+.lesson-estimate {display:grid;gap:6px;font-size:.875rem}
+.lesson-estimate .notice {padding:8px 12px}
+.next-lesson>.row {padding:14px 24px;border-top:1px solid var(--border)}
+.lesson-capacity {margin-right:auto;display:grid;font-variant-numeric:tabular-nums}
+@media(max-width:515px) {
+  .next-lesson h2 {padding:14px 16px 6px}
+  .lesson-body {padding:0 16px 12px}
+  .lesson-body>section {margin-top:10px;padding-top:4px}
+  .lesson-body .quiet {padding-inline:4px}
+  .next-lesson>.row {padding:10px 16px}
+  .lesson-capacity {display:flex;justify-content:space-between;flex-wrap:wrap;width:100%;font-size:.825rem}
+  .next-lesson>.row .button {padding-inline:10px;font-size:.925rem}
+  .next-lesson>.row .primary {flex:1}
+}
+@media(max-height:360px) {.next-lesson h2 {font-size:1.05rem;padding-block:8px}.next-lesson>.row {padding-block:8px}}

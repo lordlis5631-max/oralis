@@ -24,7 +24,7 @@ function deliveryChoice(change) {
     auto.setAttribute('aria-pressed',String(mode==='auto'));
   }
   select('call');
-  return {node:group('Выдача',call,auto),select,get value(){return value;}};
+  return {node:group('Как открыть билет',call,auto),select,get value(){return value;}};
 }
 
 const plural=new Intl.PluralRules('ru');
@@ -60,7 +60,7 @@ function quantity(change,{label,all,preset,id,name,unit,max}) {
 
 export function planControls(change,extension=false) {
   const mode=!extension&&deliveryChoice(change);
-  const target=quantity(change,{label:'Объём',all:'Весь класс',preset:5,id:'plan-target',name:'Число учеников',unit:pupils});
+  const target=quantity(change,{label:'Сколько опросить',all:extension?'Все в очереди':'Весь класс',preset:5,id:'plan-target',name:'Число учеников',unit:pupils});
   const minutes=quantity(change,{label:'Время на опрос',all:'Без лимита',preset:7,id:'plan-minutes',name:'Минуты',unit:()=>'мин',max:120});
   return {
     node:h('div',{class:'plan-controls'},mode&&mode.node,target.node,minutes.node),

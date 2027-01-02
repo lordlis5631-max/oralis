@@ -182,7 +182,7 @@ async function dashboard(chrome,base,dir) {
   for(let i=0;i<4;i++)await mark(p,i===3);
   s=await state(p);eq([s.state,s.queue.length,countSegment(s),s.attempts.length],['stopped',17,5,8]);
   await shot('stop');await p.goto(url);await text(p,'План выполнен');
-  await p.click('Продолжить');await p.click('5 учеников');await p.value('#plan-target',1);await p.click('Начать отрезок');
+  await p.click('Продолжить');await p.click('Изменить план');await p.value('#plan-target',1);await p.click('Начать опрос');
   await call(p);await mark(p,true);
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
   await p.goto(base+'assessment.html');await text(p,'Продолжить проверочную');
@@ -199,9 +199,9 @@ async function dashboard(chrome,base,dir) {
     if(w!==1024) await shot('resume-'+w);
   }
   await p.size(1366,768);
-  await p.click('Продолжить проверочную');await text(p,'Новый отрезок');
+  await p.click('Продолжить проверочную');await text(p,'Следующий урок');
   eq(await p.eval(()=>location.href),url);
-  await p.click('Новый отрезок');await p.click('5 учеников');await p.click('Начать отрезок');
+  await p.click('Следующий урок');await p.click('Изменить план');await p.value('#plan-target',5);await p.click('Начать опрос');
   for(let i=0;i<5;i++){await call(p);await mark(p,i===4);}
   s=await state(p);eq([s.results.filter(r=>!r.supersededAt).length,countSegment(s),new Set(s.usedTicketIds).size],[11,5,14]);
   await p.click('Завершить проверочную');
@@ -209,7 +209,7 @@ async function dashboard(chrome,base,dir) {
   await text(p,'Проверочная завершена');await p.click('Открыть ведомость');
   await text(p,'Сводка работы');
   const totals=await p.eval(()=>Object.fromEntries([...document.querySelectorAll('.work-summary dt')].map(label=>[label.textContent,label.nextElementSibling.textContent])));
-  eq(totals['За последний отрезок'],'5 из 5');eq(totals['С отметкой'],'11 из 22');
+  eq(totals['За последнюю часть опроса'],'5 из 5');eq(totals['С отметкой'],'11 из 22');
   await text(p,'Не опрошен');await shot('results',true);
   await verifyJournal(p,dir);
   console.log('PASS A/S/D, Backspace, N, кнопки на 360 и 1024, продолжение той же проверочной на 360/1024/1366');
@@ -302,9 +302,9 @@ async function boundaries(chrome,base,dir) {
   await text(p,'Время опроса закончилось');
   eq((await state(p)).candidateId,s.candidateId);
   eq((await state(p)).attempts,[]);
-  await p.click('Продолжить');await p.click('7 мин');await p.value('#plan-minutes',1);
+  await p.click('Продолжить');await p.click('Изменить план');await p.value('#plan-minutes',1);
   await text(p,'времени может не хватить');await p.value('#plan-minutes',5);
-  await text(p,'Запас по регламенту — 2 мин 20 с');await p.click('Начать отрезок');await call(p);
+  await text(p,'Запас по регламенту — 2 мин 20 с');await p.click('Начать опрос');await call(p);
   await p.eval(()=>document.querySelector('button[aria-keyshortcuts="S"]').focus());
   await p.key('Enter');await until(async()=>(await state(p)).candidateId!==s.candidateId,'Enter по кнопке');
   await wait(440);await p.click('Отложить');await text(p,'Все вызовы отложены');
@@ -315,9 +315,9 @@ async function boundaries(chrome,base,dir) {
   await p.key('d','KeyD');await text(p,'Нет доступных вызовов');
   await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
   eq((await state(p)).attempts.length,0);
-  await p.goto(url);await p.click('Новый отрезок');
+  await p.goto(url);await p.click('Следующий урок');
   await p.eval(()=>document.querySelector('dialog input[type=checkbox]').click());
-  await p.click('7 мин');await p.value('#plan-minutes',5);await p.click('Начать отрезок');
+  await p.click('Изменить план');await p.value('#plan-minutes',5);await p.click('Начать опрос');
   eq((await call(p)).queue.length,2);
   for(const [w,h] of [[360,640],[390,844],[1024,768],[1366,768]]){
     await p.size(w,h,w<500);
@@ -402,9 +402,9 @@ async function safeDay(chrome,base,dir) {
   },JSON.parse(await readFile('tests/fixtures/demo_classes.json')).classes[0].students);
   const url=await begin(p);
   await call(p);await mark(p,true);
-  await p.click('Продолжить');await p.eval(()=>document.querySelector('#repeat-plan').click());
+  await p.click('Продолжить');await text(p,'1 ученик · 7 мин');
   eq(await p.eval(()=>['target','minutes'].map(k=>document.querySelector('#plan-'+k).valueAsNumber)),[1,7]);
-  await shot('repeat');await p.click('Начать отрезок');await call(p);
+  await shot('repeat');await p.click('Начать опрос');await call(p);
   await p.key('я','KeyZ',2);await wait(100);
   const protectedState=await call(p);
   eq([protectedState.correction,protectedState.results[0].supersededAt],[null,null]);

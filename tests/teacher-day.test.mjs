@@ -67,7 +67,7 @@ test('W10: шесть уроков, пять классов, 51 новая от�
       step('skip',0,{reason:'today'});answer(5);step('unfinished');
       step('extend',0,{target:5,minutes:7,returnToday:true},start-s.updatedAt);
       eq(s.queue.at(-1),skipped);
-      assert.throws(()=>step('undo'),/отрезке/);
+      assert.throws(()=>step('undo'),/части опроса/);
       answer(5);step('undo');step('restoreGrade');
       eq(rowsFor(s,bank,'name','','latest').length,5);step('unfinished');
     } else if(i===4) {

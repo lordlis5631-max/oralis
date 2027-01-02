@@ -1,6 +1,6 @@
 import {btn,h} from './ui.js';
 
-export const appVersion='1.4.1';
+export const appVersion='1.4.2';
 
 export function updateReminder() {
   const title=h('strong');

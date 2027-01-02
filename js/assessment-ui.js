@@ -1,5 +1,6 @@
-import {lessonProgress,ticketTimeShort,runningClock,remainingTime,delivery,deliveryText} from './lesson.js';
-import {callScreen,newLesson,stopScreen} from './call-ui.js';
+import {lessonProgress,nextDay,ticketTimeShort,runningClock,remainingTime,delivery,deliveryText} from './lesson.js';
+import {newLesson} from './next-lesson-ui.js';
+import {callScreen,stopScreen} from './call-ui.js';
 import {h,btn,link,row,card,heading,field,input,select,notice,muted,modal,labels} from './ui.js';
 import {saveSession,getOne} from './storage.js';
 import {currentAttempt,lastGrade,canContinue,causes,transition,uid} from './session.js';
@@ -27,7 +28,7 @@ function holdLock(name) {
 }
 
 export async function assessmentPage(root,db,initial,bank,security,updateNotice) {
-  if (!bank) {root.replaceChildren(neutral('Снимок банка недоступен','Восстановите сеанс из резервной копии.',link('История',historyUrl(initial.id))));return;}
+  if (!bank) {root.replaceChildren(neutral('Снимок банка недоступен','Восстановите проверочную из резервной копии.',link('История',historyUrl(initial.id))));return;}
   if (!await holdLock('oralis-assessment')) {
     root.replaceChildren(neutral('Проверочная открыта в другой вкладке','Закройте другую вкладку и повторите открытие здесь.',
       btn('Проверить снова',()=>location.reload(),'primary'),link('На главную','./index.html')));
@@ -182,20 +183,25 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
         btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную')),
         btn('Сохранить незавершённой',()=>act({type:'unfinished',reason:'Исчерпан банк'},'saved')),
         btn('Меню учителя',()=>{view='gate';show();}),
-        btn('Скачать сеанс JSON',auditSnapshot)));
+        btn('Скачать проверочную в JSON',auditSnapshot)));
       return;
     }
     const remaining=a?readClock(a.clock):null;
     const ready=view==='ready';
     const current=remainingTime(s);
-    const saved=s.state==='unfinished'&&!a;
+    const later=!a&&!ready&&nextDay(s);
+    const saved=!a&&(s.state==='unfinished'||later);
+    const nextLesson=()=>newLesson(s,bank,act);
+    const resumeText=ready?'Вызвать первого ученика':saved?'Продолжить с паузы':a?'Продолжить ответ':'Продолжить вызов';
     const caption=ready?(delivery(s)==='call'?'Билет откроется только по Enter. ':'Билет откроется после команды учителя. ')+'Банк v'+bank.version+'.':
       (remaining?'Билет уже был показан. Остаток фазы «'+remaining.phase+'» — '+clockText(remaining.remainingMs)+'.':
-        'Очередь сохранена. Проверьте отсутствующих и верните временно пропущенных через меню учителя.')+
+        later?'На следующем уроке можно проверить состав и начать отсчёт заново.':
+        saved?'Очередь и план сохранены. Для нового занятия выберите «Следующий урок».':'Очередь сохранена.')+
         (current===null?'':' Остаток опроса — '+clockText(current)+'.');
     mount(neutral(messages[view]??messages.pause,caption,
-      btn(ready?'Вызвать первого ученика':saved?'Продолжить текущий отрезок':a?'Продолжить ответ':'Продолжить вызов',resume,'primary'),
-      saved&&btn('Новый отрезок',()=>newLesson(s,bank,act)),btn('Меню учителя',menuGate),
+      later&&btn('Следующий урок',nextLesson,'primary'),
+      btn(resumeText,resume,later?'':'primary'),
+      saved&&!later&&btn('Следующий урок',nextLesson),btn('Меню учителя',menuGate),
       btn('Полный экран',fullscreen),lock));
   }
   function confirmWithdrawal() {
@@ -298,7 +304,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     void act({type:'replace',reason},'ticket');
   }
   function confirmClose(type,caption) {
-    modal(caption,muted(type==='cancelled'?'Сеанс останется в истории со статусом «Отменена».':'Оставшиеся ученики сохранятся без отметок.'),(close)=>
+    modal(caption,muted(type==='cancelled'?'Проверочная останется в истории со статусом «Отменена».':'Оставшиеся ученики сохранятся без отметок.'),(close)=>
       btn(caption,()=>{close();void act({type,reason:'Решение учителя'},'done');},type==='cancelled'?'danger':'primary'));
   }
   let menuSearch={};
@@ -337,7 +343,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
         btn('Завершить с текущими результатами',()=>confirmClose('completed','Завершить проверочную'),'',{disabled:!!s.correction}),
         btn('Отменить проверочную',()=>confirmClose('cancelled','Отменить проверочную'),'danger',{disabled:!!s.correction}),
         !!lastGrade(s)&&!s.correction&&!s.blocked&&btn('Отменить последнюю отметку',()=>act({type:'undo'},'admin')),
-        btn('Скачать сеанс JSON',auditSnapshot),security&&lockButton(security))),
+        btn('Скачать проверочную в JSON',auditSnapshot),security&&lockButton(security))),
       correction,a&&!s.blocked&&h('div',{class:'grid'},
         card(h('h2',{},'Текущий ответ'),field('Причина замены',replacement),
           row(expired?notice('Время опроса закончилось. Завершите текущий ответ.'):btn('Заменить билет',()=>void replacePaused(replacement.value),'primary'),
@@ -348,7 +354,7 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
   }
   async function replacePaused(reason) { await act({type:'replace',reason,fromPause:true},'ticket'); }
   function hotkey(event) {
-    if (securityClosing||view==='saved'||focusedEditor()||document.querySelector('dialog[open]')||view==='admin'||error) return;
+    if (event.defaultPrevented||securityClosing||view==='saved'||focusedEditor()||document.querySelector('dialog[open]')||view==='admin'||error) return;
     const live=runningClock(s);
     const calling=s.state==='calling';
     const code=event.code||event.key;
@@ -384,7 +390,8 @@ export async function assessmentPage(root,db,initial,bank,security,updateNotice)
     else if (code==='KeyS'&&live) command=()=>move('postpone');
     else if (code==='Space'&&(live||['pause','restored'].includes(view))&&!s.stop&&!s.correction&&!s.blocked) {
       if (!projected && document.activeElement?.matches('button,a')) return;
-      command=()=>live?act({type:'pause',reason:'Пробел'},'pause'):resume();
+      command=()=>live?act({type:'pause',reason:'Пробел'},'pause'):
+        !currentAttempt(s)&&nextDay(s)?newLesson(s,bank,act):resume();
     } else if (code==='KeyB'&&canContinue(s)) command=()=>{
       if(live) return act({type:'pause',reason:'Скрытие экрана'},'blank');
       view=view==='blank'?'pause':'blank';show();

@@ -91,7 +91,7 @@ export async function saveSession(db,next,expected,bank,rosterRevision,history) 
     if (saved?.revision!==expected) {
       if (saved && saved.revision===next.revision && saved.lastOperation===next.lastOperation &&
         typeof next.lastOperation==='string') return saved;
-      throw new Error('Сеанс изменился в другой вкладке. Перезагрузите страницу для восстановления.');
+      throw new Error('Проверочная изменилась в другой вкладке. Перезагрузите страницу для восстановления.');
     }
     if (isLive(next) && (!saved || !isLive(saved))) {
       const cursor=await request(sessions.getAll());

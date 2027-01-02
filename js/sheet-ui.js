@@ -73,7 +73,7 @@ export function attemptsButton(s,r,bank) {
       const part=(s.segments?.findLastIndex(p=>p.first<=index)??-1)+1;
       const day=responseDate(a.endedAt);
       const reason=s.events.find(e=>e.type==='replace'&&e.attemptId===a.id)?.reason;
-      const note=[day?formatDate(day):'Дата ответа неизвестна',part?'Отрезок '+part:'',
+      const note=[day?formatDate(day):'Дата ответа неизвестна',part?'Часть '+part:'',
         a.accurate&&Number.isFinite(a.answerMs)?'Ответ '+duration(a.answerMs/1000):''].filter(Boolean);
       return h('li',{},h('div',{class:'row between'},h('strong',{},'Билет '+(ticket?.number??'—')),
         h('span',{class:'pill'+(a.id===r.result?.attemptId?' success':'')},labels[a.status]??a.status)),
@@ -115,26 +115,26 @@ export function summaryCard(s,m,quality) {
   ]);
   const pace=group('Темп опроса',[
     ...(part?[
-      ['За последний отрезок',m.fact+' из '+(part.target??part.capacity)],['Время отрезка',elapsed(m.activeMs)],
-      ['На отметку в отрезке',elapsed(m.perMark)]
+      ['За последнюю часть опроса',m.fact+' из '+(part.target??part.capacity)],['Время этой части',elapsed(m.activeMs)],
+      ['На одну отметку',elapsed(m.perMark)]
     ]:[]),
     ['Средний ответ за всю работу',elapsed(m.answerMean)],['Попыток с точным временем',m.answerCount]
   ]);
   const extras=h('details',{class:'work-extras'},h('summary',{},'Проведение и замены'),
     h('div',{class:'summary-groups'},
       group('План и очередь',[
-        ['Выдача',deliveryText(s)],['Распределение',dist?.mode==='balanced'?'Равномерно':'Случайно'],
+        ['Как открывали билет',deliveryText(s)],['Распределение',dist?.mode==='balanced'?'Равномерно':'Случайно'],
         ...(dist?.mode==='balanced'?[['Учитывать с',formatDate(dist.since)]]:[]),
-        ['План отрезка',part?part.target??'Весь класс':'—'],
+        ['План последней части',part?part.target??'Весь класс':'—'],
         ['Время на опрос',part?part.minutes?part.minutes+' мин':'Без лимита':'—'],
         ['«Не сегодня» до начала',s.events.filter(e=>e.type==='preset_today').length]]),
       group('Вызовы',[
         ['Вызвано до показа',m.calls],['Пропусков до показа',m.skips],
         ['Отложить',m.byAction.postpone],['Отсутствует',m.byAction.absent],['Не сегодня',m.byAction.today],
-        ['Отложено после выдачи',m.after],['Прервано попыток',m.interrupted]]),
+        ['Отложено после показа билета',m.after],['Прервано попыток',m.interrupted]]),
       group('Причины замен',Object.entries(m.replacementReasons).map(([id,n])=>[causes[id],n]))));
-  const segments=s.segments?.length>1&&h('details',{class:'work-extras'},h('summary',{},'Все отрезки'),
-    s.segments.map((p,i)=>h('p',{},'Отрезок '+(i+1)+' · '+countSegment(s,p)+' из '+(p.target??p.capacity)+
+  const segments=s.segments?.length>1&&h('details',{class:'work-extras'},h('summary',{},'Части опроса'),
+    s.segments.map((p,i)=>h('p',{},'Часть '+(i+1)+' · '+countSegment(s,p)+' из '+(p.target??p.capacity)+
       ' · '+elapsed(p.accurate?p.spent:null))));
   const view=card(h('h2',{},'Сводка работы'),h('div',{class:'summary-groups'},chart,attendance,pace),extras,segments);
   view.classList.add('work-summary','numeric');

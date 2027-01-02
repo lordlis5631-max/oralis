@@ -184,7 +184,7 @@ async function verifySite(chrome,base) {
 const withDistribution=version=>['1.3.0','1.3.1','1.3.2','1.3.3','1.3.4','1.3.5','1.3.6','1.4.0','1.4.1'].includes(version);
 
 async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-participle',version}) {
-  return page.eval(async ({includeActive,bankId,rotation})=>{
+  return page.eval(async ({includeActive,bankId,rotation,rehearse})=>{
     const {openStorage,getOne,saveClass,saveSession,localSet}=await import('./js/storage.js');
     const {createSession,transition}=await import('./js/session.js');
     const {loadBanks}=await import('./js/bank.js');
@@ -200,12 +200,12 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       // Шаги фикстуры прибавляют миллисекунды. Оставляем их в прошлом,
       // чтобы при быстром обновлении последний ответ не оказался в будущем.
       let recorded=Date.now()-60000;
-      async function save(title,commands,balanced=false) {
+      async function save(title,commands,balanced=false,plan={}) {
         recorded+=10000;
         const present=classRecord.students.slice(0,balanced?4:2).map(s=>s.id);
         let session=createSession(classRecord,bank,{title,date:'2026-12-07',present,
           ...(balanced?{notToday:['audit13-3'],history:{sessions:[],banks:[bank]}}:{}),
-          topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number',
+          topics:bank.topics,settings:{reading:bank.reading,answer:bank.answer,planned:70,nameMode:'number',...plan,
             ...(balanced?{distribution:{mode:'balanced',since:'2024-01-01'}}:{})}},()=>.999,rotation?recorded:undefined);
         for (const command of commands) {
           if(command.type==='grade'&&session.state==='calling')session=transition(session,{type:'open'},bank,{now:session.updatedAt+100,rng:()=>0});
@@ -216,7 +216,7 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
         return session.id;
       }
       const closed=await save('Проверка обновления, завершённая',[{type:'begin'},{type:'grade',grade:5},{type:'grade',grade:4}]);
-      const pending=await save('Проверка обновления, незавершённая',[{type:'begin'},{type:'grade',grade:3},{type:'unfinished'}]);
+      const pending=await save('Проверка обновления, незавершённая',[{type:'begin'},{type:'grade',grade:3},{type:'unfinished'}],false,rehearse?{target:1,minutes:7}:{});
       const active=includeActive?await save('Проверка обновления, в процессе',[{type:'begin'},{type:'grade',grade:5}],rotation):null;
       localSet('welcome','seen');
       localSet('class',classRecord.id);
@@ -224,7 +224,7 @@ async function seedPrevious(page,{active:includeActive=false,bankId='ru-7-partic
       if (['ru-8-oge-2','ru-8-oge-9'].includes(bank.id)) localSet('key-bank',bank.key);
       return {closed,pending,active};
     } finally {db.close();}
-  },{includeActive,bankId,rotation:withDistribution(version)});
+  },{includeActive,bankId,rotation:withDistribution(version),rehearse:version==='1.4.1'});
 }
 
 async function verifyOge2Upgrade(page,base,prior,oldCopy,previousVersion) {
@@ -399,7 +399,7 @@ async function verifyUpgrade(chrome,base,previous,publish) {
 }
 
 async function previousBuild(temp,previous) {
-  const source=join(temp,'previous-'+previous.version),archive=source+'.tar';
+  const source=join(temp,'previous-'+previous.version+'-'+previous.revision.slice(0,7)),archive=source+'.tar';
   await mkdir(source);
   execFileSync('git',['archive','--format=tar','--output='+archive,previous.revision]);
   execFileSync('tar',['-xf',archive,'-C',source]);
@@ -601,7 +601,7 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         if(previous.version==='1.4.1'){
           assert.deepEqual(await next.eval(()=>[localStorage.getItem('oralis-history-density'),
             !!document.querySelector('.sheet .result-attempts'),!!document.querySelector('.history-compact')]),['compact',true,false]);
-          console.log('PASS UI07: смена сборки 1.4.1 с прежним выбором плотности, новый кэш, доступна единая ведомость');
+          console.log('PASS UI07: переход с 1.4.1 ('+previous.revision.slice(0,7)+') с прежним выбором плотности, новый кэш, доступна единая ведомость');
         }
         console.log('PASS CL08: '+previous.version+' → '+version+' офлайн, главная, незавершённая работа и существующий разбор ОГЭ № 9 без изменений');
       } else if(ids.skills){
@@ -681,6 +681,24 @@ async function verifySecurityUpgrade(chrome,base,previous,publish) {
         await screenshot(next,'70-upgrade');
         console.log('PASS J09: прежние отметки 1.3.2 без флажков, перенос офлайн и повторное открытие, исходная работа сохранена');
       }
+      if(previous.version==='1.4.1'){
+        const original=priorData.sessions.find(s=>s.id===ids.pending);
+        await next.goto(base+'assessment.html?id='+ids.pending,true,false);
+        await next.click('Следующий урок');
+        await contains(next,'1 ученик · 7 мин');
+        await next.click('Выбрать учеников');
+        await next.eval(()=>document.querySelector('[data-lesson-student="audit13-4"]').click());
+        await next.click('Начать опрос');
+        await contains(next,'Открыть билет');
+        const continued=(await readData(next)).sessions.find(s=>s.id===ids.pending);
+        assert.deepEqual(continued.queue,[...original.queue,'audit13-4']);
+        assert.deepEqual(continued.results,original.results);
+        assert.deepEqual(continued.usedTicketIds,original.usedTicketIds);
+        assert.equal(continued.segments.length,2);
+        assert.equal(continued.segments[1].target,1);
+        assert.equal(continued.segments[1].minutes,7);
+        console.log('PASS NL08: следующий урок офлайн после 1.4.1 '+previous.revision.slice(0,7)+', план, очередь, оценки, билеты');
+      }
       console.log('PASS R09: новые фильтры и сводка после перехода с '+previous.version+' офлайн, активный ответ отличён от завершённого');
     }
     assert.deepEqual(next.issues,[]);
@@ -733,7 +751,8 @@ try {
       {version:'1.3.5',revision:'8d99bf564397baa3c68e5e2898d77a443253c786',bankVersion:'2.1.0'},
       {version:'1.3.6',revision:'bb0ba4a199e20d81c2833d80724f0be495c4dd79',bankVersion:'2.1.0'},
       {version:'1.4.0',revision:'340d16a8fae24087d8fd69e504aa9f33e7dc55ef',bankVersion:'2.1.0'},
-      {version:'1.4.1',revision:'905bee89f8962301982a096f7a86b54f5de3968d',bankVersion:'2.1.0'}
+      {version:'1.4.1',revision:'905bee89f8962301982a096f7a86b54f5de3968d',bankVersion:'2.1.0'},
+      {version:'1.4.1',revision:'c2711742618eb469af48dd1d63b18ec2ddb0fceb',bankVersion:'2.1.0'}
     ]) {
       const secured={...previous,active:true,bankId:'lit-8-kapitanskaya-dochka-viii-ix'};
       root=await previousBuild(temp,secured);

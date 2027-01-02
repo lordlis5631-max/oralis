@@ -148,7 +148,7 @@ async function oldCopyRestore(chrome,base,temp,page,context,id) {
   const downloads=join(temp,'audit-downloads');
   await mkdir(downloads,{recursive:true});
   await chrome.api.call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads,browserContextId:context});
-  await page.click('Скачать сеанс JSON');
+  await page.click('Скачать проверочную в JSON');
   await waitDownload(downloads,'oralis-session.json');
   const data=await parseBackup(await readFile(join(downloads,'oralis-session.json'),'utf8'));
   assert.equal(data.sessions[0].id,id);

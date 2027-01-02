@@ -8,7 +8,7 @@ export const delivery=s=>s.settings.delivery??'auto';
 export const deliveryText=s=>delivery(s)==='call'?'Сначала вызвать':'Сразу открыть билет';
 export const skipTypes=['postpone','absent','today'];
 export function planError({target=null,minutes=null,delivery='call'},count,remaining) {
-  if (!['call','auto'].includes(delivery)) return 'Выберите режим выдачи.';
+  if (!['call','auto'].includes(delivery)) return 'Выберите, как открыть билет.';
   if (!count) return 'Отметьте хотя бы одного присутствующего ученика.';
   if (target!==null&&(!Number.isSafeInteger(target)||target<1||target>count))
     return 'Укажите целое число учеников от 1 до '+count+'.';
@@ -75,7 +75,7 @@ export function lessonProgress(s) {
   const total=s.results.filter(r=>r.supersededAt===null).length;
   const {present,left,today,waiting}=attendanceCounts(s);
   return [
-    part&&'За отрезок '+countSegment(s)+(part.target?' из '+part.target:''),
+    part&&'За эту часть опроса '+countSegment(s)+(part.target?' из '+part.target:''),
     'За всю проверочную '+total+' из '+present,
     !['completed','cancelled'].includes(s.state)&&'В очереди '+waiting,
     left&&'Ушли без оценки '+left,today&&'Не сегодня '+today

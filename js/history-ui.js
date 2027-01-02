@@ -129,14 +129,14 @@ export function historyPage(db,data,id) {
   let s=data.sessions.find((item)=>item.id===id);
   if (!s) return archive(db,data);
   const bank=data.banks.find((b)=>b.key===s.bankKey);
-  if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите сеанс из резервной копии.','danger')];
+  if (!bank) return [heading('Ведомость','История'),notice('Снимок банка недоступен. Восстановите проверочную из резервной копии.','danger')];
   let order='name';
   let writing=false;
   const root=h('div',{class:'stack'});
   const error=h('div',{'aria-live':'polite'});
   const search=input('',{type:'search',placeholder:'Фамилия, имя, №'});
   const period=select([['all','Вся проверочная'],['graded','Только с оценками'],['today','Сегодня'],
-    ...(segment(s)?[['latest','Последний отрезок']]:[]),['date','Выбрать дату']],'all',drawRows,{id:'grade-period'});
+    ...(segment(s)?[['latest','Последняя часть опроса']]:[]),['date','Выбрать дату']],'all',drawRows,{id:'grade-period'});
   const date=input(today(),{type:'date',id:'grade-date',oninput:drawRows});
   const dayField=field('Дата ответа',date);
   const selection=h('p',{class:'small muted','aria-live':'polite'});
@@ -287,7 +287,7 @@ export function historyPage(db,data,id) {
         metric('Опрошено',m.checked,'Из '+m.present+' присутствовавших'),
         metric('Средняя отметка',fmt(m.mean),'Оценено '+m.checked),
         metric('Успешность 3–5',fmt(m.success,percent),'Среди '+m.checked+' оценённых'),
-        metric('Замены',m.replaced,'Из '+m.issued+' выдач · '+fmt(m.ratio,percent))),
+        metric('Замены',m.replaced,'Показано билетов '+m.issued+' · '+fmt(m.ratio,percent))),
       h('section',{class:'card sheet'},h('div',{class:'row between'},h('h2',{},'Ведомость'),journal),
       exports,
       h('div',{class:'grid history-filters'},field('Поиск ученика',search),

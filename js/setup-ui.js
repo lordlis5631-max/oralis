@@ -14,8 +14,8 @@ import {finalBankId} from './final-bank.js';
 
 export function keyboardHelp() {
   const keys=[['Enter','Открыть вызванному'],['A','Отсутствует'],['S','Отложить вызов или ответ'],
-    ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до выдачи билета'],['2–5','Поставить отметку'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
-    ['Ctrl+Z','Отменить последнюю отметку отрезка'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
+    ['D / N','Не сегодня'],['Backspace','Вернуть предыдущего до открытия билета'],['2–5','Поставить отметку'],['R','Заменить билет'],['Пробел','Пауза / продолжить'],
+    ['Ctrl+Z','Отменить последнюю отметку в этой части опроса'],['B','Скрыть / вернуть экран'],['Esc','Меню учителя'],['F','Полный экран']];
   return h('details',{},h('summary',{},'Клавиши управления'),
     h('div',{class:'grid'},keys.map(([key,text])=>h('p',{},h('kbd',{},key),' ',text))));
 }
@@ -34,7 +34,7 @@ export function setupPage(db,data,banks,loadError,params=new URLSearchParams()) 
   const unfinished=data.sessions.filter((session)=>session.state==='unfinished').sort((a,b)=>b.updatedAt-a.updatedAt);
   const classes=data.classes.filter((c)=>!c.archived);
   const initial=setupSource(classes,data.sessions,params.get('class'),params.get('repeat'),localGet('class'));
-  if (initial.error) return [heading('Новая проверочная','Настройка сеанса'),notice(initial.error),
+  if (initial.error) return [heading('Новая проверочная','Подготовка к уроку'),notice(initial.error),
     row(link('К выбору класса','./index.html','primary'))];
   let roster=initial.roster;
   const picker=bankPicker(banks,{setup:true,change:changeBank});
@@ -213,8 +213,8 @@ export function setupPage(db,data,banks,loadError,params=new URLSearchParams()) 
     caption.textContent='В очереди '+count+' · План '+(valid?n:'—')+
       (timing.minutes?' · '+timing.minutes+' мин':'')+(held.size?' · Не сегодня '+held.size:'');
     overview.replaceChildren(...[
-      metric('Билеты',size??'—',bank&&valid?(timing.target?'Первые выдачи: '+n+' · Резерв: ':
-        'Резерв после первой выдачи каждому: ')+Math.max(0,size-n):null),
+      metric('Билеты',size??'—',bank&&valid?(timing.target?'Для плана '+n+' · В запасе ':
+        'После опроса всех останется ')+Math.max(0,size-n):null),
       metric('По регламенту',pace?duration(pace.base):'—','Смена ученика — 10 с'),
       pace&&h('p',{class:'small muted'},'С организацией (+5 мин) — '+mins(estimate(n,timing.reading+timing.answer))+
         (Number.isFinite(timing.planned)?' · По среднему вручную — '+mins(estimate(n,timing.planned)):'')+'.'),
@@ -247,7 +247,7 @@ export function setupPage(db,data,banks,loadError,params=new URLSearchParams()) 
   for (const element of [date,title,reading,answer,mean]) element.addEventListener('input',update);
   attendanceRows(true);
   if (initial.source) repeatSettings(initial.source);
-  return [heading('Новая проверочная','Настройка сеанса',link('На главную','./index.html')),error,continuation,
+  return [heading('Новая проверочная','Подготовка к уроку',link('На главную','./index.html')),error,continuation,
     h('div',{class:'split setup-layout'},h('div',{class:'stack'},
       card(h('div',{class:'grid'},
         classes.length?field('Класс',select(classes.map((c)=>[c.id,c.name]),roster.id,(id)=>{

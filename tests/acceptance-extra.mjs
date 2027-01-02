@@ -332,13 +332,13 @@ async function catalogsAndZoom(chrome,base) {
   await reserve(29);
   await contains(page,'Уникальных билетов меньше');
   await reserve(30);
-  await contains(page,'Резерв после первой выдачи каждому: 0');
+  await contains(page,'После опроса всех останется 0');
   await page.click('Сразу открыть билет');
   await page.click('Начать проверочную');
   await contains(page,'Малый резерв билетов');
   await page.click('Отмена');
   await page.goto(base+'assessment.html?id='+data.id);
-  await page.click('Продолжить текущий отрезок');
+  await page.click('Продолжить с паузы');
   await contains(page,'v2.1.0');
   assert.equal(await page.eval(()=>document.querySelectorAll('.ticket-block').length),2);
   assert.ok(await page.eval(()=>document.querySelector('.ticket-block .task-text').textContent.includes('Назовите исходный глагол отдельно.')));
