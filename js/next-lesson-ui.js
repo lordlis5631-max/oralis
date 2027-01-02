@@ -1,7 +1,7 @@
 import {h,btn,check,notice,modal,formatDate} from './ui.js';
 import {studentLabels,numberStudents} from './student-names.js';
 import {planControls,pupils,paceNote} from './plan-ui.js';
-import {delivery,planError,segment,attendanceCounts,forecast,duration,lessonDay,lessonQueue} from './lesson.js';
+import {delivery,planError,lessonPlan,attendanceCounts,forecast,duration,lessonDay,lessonQueue} from './lesson.js';
 
 const note=text=>h('p',{class:'small muted'},text);
 const planText=({target,minutes})=>[
@@ -69,7 +69,7 @@ function attendance(s,update) {
 }
 
 export function newLesson(s,bank,act,continuing=false) {
-  const prior=segment(s);
+  const prior=lessonPlan(s);
   const left=bank.tickets.length-s.usedTicketIds.length;
   const people=attendance(s,update);
   const plan=planControls(()=>{edited=true;update();},true);
@@ -87,7 +87,7 @@ export function newLesson(s,bank,act,continuing=false) {
     if(confirm.disabled)return;
     confirm.disabled=true;
     dialog.close();
-    void act({type:'extend',...plan.value,...people.choices()},'ticket');
+    void act({type:'extend',continuation:continuing,...plan.value,...people.choices()},'ticket');
   },'primary');
   function update(){
     const count=lessonQueue(s,people.choices()).queue.length;

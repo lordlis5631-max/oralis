@@ -1,5 +1,5 @@
 import {balancedQueue,rotationHistory,validDistribution} from './rotation.js';
-import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached,lessonQueue} from './lesson.js';
+import {segment,runningClock,delivery,skipTypes,planError,newSegment,reached,lessonQueue,canAddOne} from './lesson.js';
 import {verifiedTiming} from './bank.js';
 import {newClock,tick,readClock} from './timer.js';
 import {numberStudents} from './student-names.js';
@@ -173,6 +173,19 @@ function issue(s,bank,rng,now,reason) {
   log(s,'issue',now,{studentId,attemptId:id,ticketId:ticket.id,filter,reason});
 }
 
+// Решение об остановке принимается до advance, в одной транзакции с отметкой.
+// На последнем ученике сохраняется обычное автоматическое завершение.
+function afterAnswer(s,attempt,bank,rng,now) {
+  if (!attempt.lastAnswer) return advance(s,bank,rng,now);
+  if (completeIfEmpty(s,now)) return;
+  if (segment(s)) {
+    const limit=reached(s)??(!s.queue.length?'empty':null);
+    if (limit) stop(s,limit,now);
+  }
+  s.state='unfinished';
+  log(s,'unfinished',now,{reason:'Последний ответ'});
+}
+
 function record(s,a,grade,now,reason) {
   if (![2,3,4,5].includes(grade)) fail('Выберите отметку от 2 до 5.');
   const old = currentResult(s,a.studentId);
@@ -286,13 +299,17 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       log(s,'round',now);
       advance(s,bank,rng,now);
       break;
+    case 'oneMore':
     case 'extend': {
+      const quick=type==='oneMore';
+      if (quick&&!canAddOne(s,bank,now)) fail('Добавить ещё одного ученика сейчас нельзя.');
+      const plan=quick?{target:1,minutes:null}:command;
       if (!['stopped','unfinished','paused'].includes(s.state)||a||s.correction||s.blocked)
         fail('Сначала завершите текущий ответ.');
-      const {queue,returned}=lessonQueue(s,command);
-      const problem=planError(command,queue.length,bank.tickets.length-s.usedTicketIds.length);
+      const {queue,returned}=lessonQueue(s,plan);
+      const problem=planError(plan,queue.length,bank.tickets.length-s.usedTicketIds.length);
       if (problem) fail(problem);
-      for (const id of command.absentIds??[]) {
+      for (const id of plan.absentIds??[]) {
         log(s,'leave',now,{studentId:id,prior:s.attendance[id],value:'absent'});
         s.attendance[id]='absent';
       }
@@ -305,7 +322,10 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
         Object.assign(s.settings,{delivery:'auto',target:command.target??null,minutes:command.minutes??null});
         s.segments=[];
       }
-      s.segments.push(newSegment(command,s.queue.length,s.usedTicketIds.length));
+      const added=newSegment(plan,s.queue.length,s.usedTicketIds.length);
+      if ((quick||plan.continuation===true)&&s.segments.length) added.continuation=true;
+      if (quick) added.quick=true;
+      s.segments.push(added);
       const candidate=s.candidateId===s.queue[0]?s.candidateId:null;
       clearCall(s);
       s.candidateId=candidate??null;
@@ -331,12 +351,17 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       a.accurate=false;
       log(s,'recovery',now,{attemptId:a.id,reason:'Сохранённый остаток таймера'});
       break;
+    case 'toggleLast':
+      inFlight();
+      if (a.lastAnswer) delete a.lastAnswer;
+      else a.lastAnswer=true;
+      break;
     case 'grade':
       inFlight();
       record(s,a,grade,now,'Ответ');
       finishAttempt(s,a,'graded_attempt',now);
       s.currentStudentId=null;
-      advance(s,bank,rng,now);
+      afterAnswer(s,a,bank,rng,now);
       break;
     case 'replace':
       if (!(command.fromPause && a && s.state==='paused' && !s.blocked)) inFlight();
@@ -354,6 +379,10 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       finishAttempt(s,a,'replaced',now);
       log(s,'replace',now,{studentId:a.studentId,attemptId:a.id,reason});
       issue(s,bank,rng,now,reason);
+      if (a.lastAnswer) {
+        delete a.lastAnswer;
+        currentAttempt(s).lastAnswer=true;
+      }
       break;
     case 'withdrawReplacement':
       if (!a || !s.blocked || !['paused','unfinished'].includes(s.state) || command.confirmed!==true) {
@@ -371,7 +400,11 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       s.queue.push(a.studentId);
       s.currentStudentId=null;
       log(s,'defer',now,{studentId:a.studentId,attemptId:a.id});
-      if (s.state==='active') advance(s,bank,rng,now);
+      if (a.lastAnswer) {
+        delete a.lastAnswer;
+        s.state='unfinished';
+        log(s,'unfinished',now,{reason:'Последний ответ отложен'});
+      } else if (s.state==='active') advance(s,bank,rng,now);
       break;
     case 'extra':
       if (!a || s.state!=='paused' || s.blocked || !Number.isInteger(command.seconds) ||
@@ -462,7 +495,7 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
       if (s.correction) {
         s.currentStudentId=null;
         s.correction=null;
-        if (!s.blocked) advance(s,bank,rng,now);
+        if (!s.blocked) afterAnswer(s,prior,bank,rng,now);
         else completeIfEmpty(s,now);
       }
       break;
@@ -487,8 +520,10 @@ export function transition(previous,command,bank,{now=Date.now(),elapsed=0,rng=M
     case 'retryAnswer':
       if (reached(s)==='time') fail('Время опроса закончилось. Исправьте отметку за прежний ответ.');
       if (!s.correction || s.blocked || s.usedTicketIds.length>=bank.tickets.length) fail('Нет свободного билета.');
+      const retainLast=s.attempts.find(item=>item.id===s.correction.attemptId)?.lastAnswer;
       s.correction=null;
       issue(s,bank,rng,now,'Повторный ответ после отмены');
+      if (retainLast) currentAttempt(s).lastAnswer=true;
       break;
     case 'unfinished':
     case 'completed':

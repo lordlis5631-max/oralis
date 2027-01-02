@@ -80,6 +80,7 @@ function checkAttempts(s,bank,ids) {
     const clock=a.clock;
     const min=s.attempts[index-1]?.endedAt??s.createdAt;
     const max=s.endedAt??s.updatedAt;
+    assertBackup(a.lastAnswer===undefined||a.lastAnswer===true,'неверный признак последнего ответа');
     assertBackup(a.ticketId===retained[index]&&ids.has(a.studentId)&&
       a.bankVersion===bank.version&&nonempty(a.reason)&&typeof a.accurate==='boolean'&&
       between(a.startedAt,min,max)&&clock&&clock.reading===s.settings.reading*1000&&
@@ -178,6 +179,9 @@ function checkLesson(s,bank,ids) {
   const mode=s.settings.delivery;
   assertBackup(['call','auto'].includes(mode)&&Array.isArray(s.segments)&&s.segments.length,'неизвестный режим выдачи');
   for (const [i,p] of s.segments.entries()) {
+    assertBackup(p&&(p.continuation===undefined||i>0&&p.continuation===true)&&
+      (p.quick===undefined||p.quick===true&&p.continuation===true&&p.target===1&&p.minutes===null),
+      'неверное продолжение опроса');
     assertBackup(p&&natural(p.capacity)&&p.capacity>0&&p.target!==undefined&&p.minutes!==undefined&&
       natural(p.first)&&between(p.first,s.segments[i-1]?.first??0,s.usedTicketIds.length)&&
       !planError(p,p.capacity,bank.tickets.length-p.first)&&between(p.spent,0,Number.MAX_SAFE_INTEGER)&&

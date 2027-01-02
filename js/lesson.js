@@ -70,6 +70,26 @@ export function attendanceCounts(s) {
   const absent=count('absent'),left=count('left_ungraded'),today=count('today');
   return {absent,left,today,present:statuses.length-absent,waiting:s.queue.length};
 }
+// Быстрое продление не подменяет обычный план следующего урока.
+export const lessonPlan=s=>s.segments?.findLast(part=>!part.quick);
+export function canAddOne(s,bank,now=Date.now()) {
+  return s.stop==='plan'&&['stopped','paused'].includes(s.state)&&!nextDay(s,now)&&
+    !s.currentStudentId&&!s.blocked&&s.queue.length>0&&s.usedTicketIds.length<bank.tickets.length;
+}
+
+// Граница урока — явный новый план. Продления в рамках занятия суммируются.
+// Для старых записей без признака продолжения известна только последняя часть.
+export function lessonSummary(s) {
+  const parts=s.segments??[];
+  const start=parts.findLastIndex(p=>!p.continuation);
+  const lesson=parts.slice(Math.max(0,start));
+  const used=new Set(s.usedTicketIds.slice(lesson[0]?.first??0));
+  const answered=s.attempts.filter(a=>a.resultId&&used.has(a.ticketId)).length;
+  const total=s.results.filter(r=>r.supersededAt===null).length;
+  const spent=lesson.length&&lesson.every(p=>p.accurate)?lesson.reduce((ms,p)=>ms+p.spent,0):null;
+  return {answered,total,size:s.classSnapshot.students.length,waiting:s.queue.length,spent};
+}
+
 export function lessonProgress(s) {
   const part=segment(s);
   const total=s.results.filter(r=>r.supersededAt===null).length;
