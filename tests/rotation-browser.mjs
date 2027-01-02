@@ -102,7 +102,7 @@ export async function rotationBrowser(chrome,base,dir) {
   assert.ok(!await p.eval(()=>/Без оценки по предмету|Равномерно|Учитывать с|Длинная/.test(document.body.innerText)));
   eq((await saved(p)).queue,draft.queue);
   await p.key('Enter');await text(p,'Билет ');await wait(480);await p.key('4','Digit4');
-  await text(p,'План выполнен');await p.click('Сохранить незавершённой');await text(p,'Проверочная сохранена');
+  await text(p,'План выполнен');await p.click('Сохранить и закончить урок');await text(p,'Проверочная сохранена');
   const work=await saved(p);eq(work.queue,draft.queue.slice(1));
   await p.goto(url);eq(await mode(p),'balanced');eq(await p.eval(()=>document.querySelector('#rotation-since').value),'2024-01-10');
   await text(p,'Без оценки по предмету 24 из 30');await text(p,'В очереди 30');
