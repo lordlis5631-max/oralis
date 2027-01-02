@@ -1,0 +1,7 @@
+Chrome/159.0.8154.113 v24.22.3 http://127.0.0.1:54099/oralis/
+PASS PIN gate keys.html
+PASS PIN gate history.html?journal=1
+PASS PIN gate home
+PASS VIII–IX и X–XI: «Капитанская дочка» и «Тарас Бульба», 768 отображений ключей онлайн и офлайн
+PASS итоговый банк: все ключи онлайн и офлайн под /oralis/
+PASS AUD-13: 7 страниц под /oralis/ онлайн и офлайн, версия 1.4.3, область SW, SHA-256 банка и мобильные ключи
